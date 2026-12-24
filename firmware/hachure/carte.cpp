@@ -31,6 +31,7 @@ static Moteur moteur; static Synthe synthe; static Image image;
 static SemaphoreHandle_t verrou;                       // protège moteur, synthe et le mot
 struct Verrou { Verrou() { xSemaphoreTake(verrou, portMAX_DELAY); } ~Verrou() { xSemaphoreGive(verrou); } };
 static char mot[32] = ""; static uint32_t motFin = 0;
+static const char *const NOM[] = {"Ensemble", "Code", "Trame", "Signal", "Phase"};
 static void dire(const char *t, uint32_t ms = 1400) { strlcpy(mot, t, sizeof mot); motFin = millis() + ms; }
 
 // ---------- ce qui survit au sommeil et au redémarrage : le mode, et le morceau là où il s’est arrêté ----------
@@ -121,7 +122,6 @@ static void boutons() {
     if (haut) { hautDepuis = t; hautServi = false; }
     else if (!hautServi) { leveTout(); Verrou v; moteur.suivant(synthe.maintenant()); }
   } else if (haut && !hautServi && t - hautDepuis > 600) {
-    static const char *NOM[] = {"Ensemble", "Code", "Trame", "Signal", "Phase"};
     hautServi = true; leveTout(); Verrou v; moteur.S.vue = (moteur.S.vue + 1) % NB_VUES; dire(NOM[moteur.S.vue]);
   }
   static bool deux = false;                                                  // les deux boutons ensemble
@@ -264,13 +264,13 @@ void setup() {
   else { moteur.puits = joue; moteur.charge(esp_random(), .15); }
   garde.montre = false; garde.version = 0;                 // un redémarrage imprévu repart d’un morceau neuf
   sonOk = sonDemarre();
-  Serial.printf("Hachure 0.6 : morceau %05X, écran %d, son %d, alimentation %d, inclinaison %d, horloge %d\n", (unsigned)moteur.S.num, ecranOk, sonOk, pmuOk, imuOk, horlogeOk);
+  Serial.printf("Hachure 0.6.1 : morceau %05X, écran %d, son %d, alimentation %d, inclinaison %d, horloge %d\n", (unsigned)moteur.S.num, ecranOk, sonOk, pmuOk, imuOk, horlogeOk);
   xTaskCreatePinnedToCore(tacheSon, "son", 8192, nullptr, 20, nullptr, 0);
   xTaskCreatePinnedToCore(tacheGestes, "gestes", 6144, nullptr, 5, nullptr, 0);
 }
 void loop() {
   if (arret) { delay(5); return; } ordres();
   uint32_t t = millis(); dessine(); imageMs = millis() - t; static uint32_t dit = 0;
-  if (t - dit > 5000) { dit = t; Serial.printf("%05X : image %lu ms, son %lu µs au pire sur %d, notes perdues %lu\n", (unsigned)image.m.S.num, (unsigned long)imageMs, (unsigned long)blocPire, BLOC * 1000000 / FE, (unsigned long)synthe.perdues); blocPire = 0; }
+  if (t - dit > 5000) { dit = t; Serial.printf("%05X %s : image %lu ms, son %lu µs au pire sur %d, notes perdues %lu\n", (unsigned)image.m.S.num, NOM[image.m.S.vue], (unsigned long)imageMs, (unsigned long)blocPire, BLOC * 1000000 / FE, (unsigned long)synthe.perdues); blocPire = 0; }
   delay(1);
 }
