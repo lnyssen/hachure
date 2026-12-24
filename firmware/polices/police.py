@@ -1,8 +1,8 @@
 # Fabrique hachure/police.h depuis Inter Tight (licence OFL). Usage : python3 police.py
 from PIL import Image, ImageDraw, ImageFont; import os
-# le é prend la place du caractère 127
+# é et û prennent la place des caractères 127 et 128
 d = os.path.dirname(os.path.abspath(__file__)); f = ImageFont.truetype(d + '/InterTight.ttf', 26); f.set_variation_by_axes([500]); H, encre, gl = 26, [], []
-for c in list(map(chr, range(32, 127))) + ["é"]:
+for c in list(map(chr, range(32, 127))) + ["é", "û"]:
     im = Image.new('L', (60, 60)); ImageDraw.Draw(im).text((20, 22), c, 255, f, anchor='ls'); b = im.getbbox() or (20, 0, 20, 0); q = im.crop((b[0], 0, b[2], H))
     gl.append((len(encre), b[2] - b[0], b[0] - 20, round(f.getlength(c)))); encre += q.tobytes()
 with open(d + '/../hachure/police.h', 'w') as o:

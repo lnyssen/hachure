@@ -10,6 +10,7 @@ struct Synthe {
   void demarre();
   void joue(const Note &n);                      // une note, à son heure (jamais dans le passé)
   void bloc(const Moteur &m, float *s);          // calcule BLOC échantillons, entre -1 et 1
+  void reprend(double t) { n = (uint64_t)(t * FE + .5); }   // remet l’horloge où elle s’était arrêtée
   double maintenant() const { return (double)n / FE; }
   int actives() const { int k = 0; for (auto &v : voix) k += v.libre ? 0 : 1; return k; }
   uint32_t perdues = 0;                          // notes refusées, toutes les voix étant prises

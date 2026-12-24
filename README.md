@@ -24,7 +24,11 @@ L’ordre des tirages au hasard compte : toute modification de `web/couches.js` 
 Essai local : `python3 -m http.server` dans `web/`, puis http://localhost:8000. Affiche et enregistrement du son : seulement dans l’artefact claude.ai.
 
 ## Carte
-Cible : Waveshare ESP32-S3-Touch-AMOLED-2.06, 410 × 502. Programme dans `firmware/hachure/`, compilé le 24/12/2026, **jamais essayé sur la carte**.
+Cible : Waveshare ESP32-S3-Touch-AMOLED-2.06, 410 × 502. Programme dans `firmware/hachure/`, installé sur la carte depuis le 24/12/2026.
+
+**À l’arrêt, une montre.** Heure, minutes en hachures, date. Son, tactile, inclinaison et micros sont éteints ; après 8 secondes l’écran aussi, et le processeur passe en sommeil profond. Bouton du bas : l’heure. Bouton du haut : l’instrument reprend le morceau au même endroit.
+
+**Régler l’heure** : envoyer `T` suivi des secondes depuis 1970 sur le port série (115200), par exemple `T1798119000`. `?` donne l’heure. L’horloge de la carte la garde.
 
 | Geste | Effet |
 |---|---|
@@ -32,7 +36,8 @@ Cible : Waveshare ESP32-S3-Touch-AMOLED-2.06, 410 × 502. Programme dans `firmwa
 | Bouton du haut, bref | nouveau morceau |
 | Bouton du haut, long (0,6 s) | écran suivant |
 | Bouton du haut tenu, doigt glissé | volume (vertical), densité (horizontal) |
-| Bouton du bas, bref | figer ou reprendre |
+| Bouton du bas, bref | arrêter : la carte devient une montre |
+| Les deux boutons | figer ou reprendre |
 | Bouton du bas, tenu | bégayer (à 6 s, la carte s’éteint : c’est le matériel) |
 | Incliner | comme la croix de la page ; le zéro se recale en une vingtaine de secondes |
 
@@ -41,10 +46,11 @@ Cible : Waveshare ESP32-S3-Touch-AMOLED-2.06, 410 × 502. Programme dans `firmwa
 | `moteur` | partition et trois couches, portage de `web/couches.js` |
 | `synthe` | son à 48 kHz, 96 voix, portage de `web/son.js` |
 | `image` | image calculée ligne par ligne, sans mémoire d’écran |
+| `cadran` | la montre |
 | `carte.cpp`, `broches.h` | écran, tactile, boutons, inclinaison, haut-parleur |
 | `es8311*` | pilote du codec (Espressif, licence Apache 2.0) |
 
-**Vérifier sans la carte** : `firmware/essais/essais.sh` compare les notes de la carte et de la page sur 7 morceaux, puis secoue l’instrument au hasard.
+**Vérifier sans la carte** : `firmware/essais/essais.sh` compare les notes de la carte et de la page sur 7 morceaux, puis secoue l’instrument au hasard et vérifie la reprise après un arrêt.
 
 **Compiler** : cœur Arduino esp32 3.3.11, bibliothèques GFX Library for Arduino 1.6.9, SensorLib 0.3.1, XPowersLib 0.3.0.
 `arduino-cli compile -b esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=32M,PSRAM=opi,PartitionScheme=app5M_fat24M_32MB firmware/hachure`
