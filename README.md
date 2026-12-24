@@ -6,7 +6,7 @@ Instrument génératif en noir et blanc : l’image est calculée depuis le son.
 
 ## Règles du jeu
 - Trois couches : **Code** (16 pas, 5 voix, automate cellulaire 30, 90, 110 ou 150), **Trame** (moiré = battement de deux sinus), **Signal** (période des rayures = 10 560 / fréquence, polyrythme 16/12/10/7).
-- Un écran à part, **Phase** (page web seulement pour l’instant) : deux peignes identiques, l’un dérive puis se recale d’un pas ; au milieu, le ou exclusif des deux. Un tour complet ramène l’unisson et un nouveau motif. Il ne joue pas dans Ensemble : les morceaux numérotés ne changent pas.
+- Un écran à part, **Phase** (page web seulement pour l’instant) : deux peignes identiques, l’un dérive puis se recale d’un pas ; au milieu, le ou exclusif des deux. Un tour complet ramène l’unisson et un nouveau motif, un sur deux au moins une octave plus bas. Une basse longue marque chaque recalage. Il ne joue pas dans Ensemble : les morceaux numérotés ne changent pas.
 - Un **numéro** de cinq caractères (00000 à FFFFF) fixe tout. À réglages égaux et sans intervention, il rejoue le même morceau : 12 parties de 8 mesures, 3 min 12 à 120.
 - Sinus, bruit, clics, impulsion, donnée binaire lue à voix haute (1 = 1 200 Hz, 0 = 2 200 Hz). Rien d’échantillonné, pas de réverbération.
 - Noir, blanc, aucun dégradé, aucun gris.

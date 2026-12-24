@@ -13,7 +13,7 @@ const EXP = [
   'Seize pas, cinq voix, impulsion grave en bas, sinus aigu en haut. Tracez des barres\u00a0: la mesure suivante est calculée depuis la vôtre. Dessous, les mesures passées.',
   'Deux grilles, deux sinus presque égaux. Leur écart fait battre le son et glisser le moiré à la même vitesse, calée sur le tempo. De bas en haut, la hauteur.',
   'La fréquence fait la rayure\u00a0: large pour un son grave, fine pour un son aigu. Quatre rythmes de 16, 12, 10 et 7 pas. Tenez une bande, le son devient continu.',
-  'Deux peignes identiques jouent le même rythme. L’un dérive, le motif se défait, puis se recale\u00a0; au milieu, on ne voit que leur écart. Un doigt vers la gauche ou la droite règle la dérive, vers le haut la hauteur. Deux doigts la tiennent.',
+  'Deux peignes identiques jouent le même rythme. L’un dérive, le motif se défait, puis se recale\u00a0; au milieu, on ne voit que leur écart. Une basse longue marque chaque recalage. Un doigt vers la gauche ou la droite règle la dérive, vers le haut la hauteur. Deux doigts la tiennent.',
 ];
 
 /* ---------- le numéro ---------- */

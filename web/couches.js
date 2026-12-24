@@ -206,22 +206,28 @@ export const COUCHES = [COD, TRA, SIG];
 /* ---------- 4. Phase : deux peignes identiques, l’un dérive, puis se recale. À part d’Ensemble ---------- */
 const PEI = [[[0, .8]], [[0, .3], [.5, .3]], [0, 1, 2].map(j => [j * .3, .15]), [0, 1, 2, 3, 4].map(j => [j * .18, .08])];   // un son grave a des traits larges, un son aigu des traits fins
 const net = x => Math.round(x * 2) / 2;            // bords nets : à l’unisson, le milieu est vraiment noir
-const TRP = [1, 1.25, 1.5, 2, 2.5, 3, 4];
+const TRP = [.5, .75, 1, 1.5, 2, 3, 4];
 export const PHA = {
   cree(r) {
     this.r = r; this.L = r() < .5 ? 16 : 12; this.f = 55 * [2, 2.5, 3][Math.floor(r() * 3)]; this.sens = r() < .5 ? -1 : 1; this.tenue = 1 + Math.floor(r() * 2); this.glisse = 1 + Math.floor(r() * 2);
     this.tr = 1; this.n = 0; this.ph = 0; this.tour = 0; this.reste = this.tenue * this.L; this.fixe = -1; this.nd = 0; this.main = null;
-    this.vu = { t: maint(), d: 1, a: 0, b: 0 }; this.eclat = [[-1, 0], [-1, 0]]; this.peigne(); this.pv = this.p;
+    this.vu = { t: maint(), d: 1, a: 0, b: 0 }; this.eclat = [[-1, 0], [-1, 0]]; this.fond = 0; this.motifs = 0; this.peigne(); this.pv = this.p;
   },
   peigne() {                                   // le motif : -1 rien, sinon la hauteur, de 0 grave à 3 aigu
-    const r = this.r, L = this.L, m = eucl(L / 2 + 1 + Math.floor(r() * 4), L, Math.floor(r() * L)); this.p = m.map((b, i) => { const h = r(); return !b ? -1 : i % 8 === 0 ? 0 : h < .35 ? 1 : h < .72 ? 2 : 3; });
+    const r = this.r, L = this.L, bas = r() < .4; this.grave = this.motifs++ % 2 === 1 || bas && this.motifs > 1;   // un motif sur deux au moins descend d’une octave
+    const g = this.grave, m = eucl(L / 2 + 1 + Math.floor(r() * 4), L, Math.floor(r() * L)); this.p = m.map((b, i) => { const h = r(); return !b ? -1 : i % 8 === 0 || g && h < .2 ? 0 : h < (g ? .68 : .35) ? 1 : h < (g ? .92 : .72) ? 2 : 3; });
     if (this.p.every(q => q)) this.p[0] = 0;   // toujours un grave, pour s’y retrouver
   },
   seuil(i, d) { return this.p[i] === 0 || ((i * 7 + 3) % 16) / 16 < d * .95 + .42 - tilt.y * .35; },
   voix(q, t, b) {
-    const f = this.f * this.tr * (b ? 1.5 : 1), v = b ? .8 : 1;       // le second peigne sonne une quinte plus haut
-    if (q === 0) impulsion(t, 55, .6 * v, .1); else sinus(t, f * [0, 1, 4, 16][q], [0, .07, .045, .018][q], [0, .26, .15, .08][q] * v);
+    const g = this.grave, f = this.f * this.tr * (g ? .5 : 1) * (b ? 1.5 : 1), v = b ? .8 : 1;       // le second peigne sonne une quinte plus haut
+    if (q === 0) impulsion(t, 55, .6 * v, .1); else sinus(t, f * [0, 1, 4, 16][q], [0, .07, .045, .018][q] * (g ? 1.7 : 1), [0, g ? .32 : .26, .15, .08][q] * v);
+    if (g && q === 1) sinus(t, f * 2, .12, .1 * v);
     bruit(t, .0014, .4 * v, b ? 5200 : 1800); trait(t, (b ? .52 : 0) + [.34, .24, .12, 0][q], .12, [9, 5, 3, 1.5][q]);
+  },
+  basse(t, a) {                                // au recalage : une basse longue, et le milieu s’inverse le temps qu’elle dure
+    const l = pas16() * 3; if (a) { [.42, .17, .1].forEach((v, i) => sinus(t, this.f * .5 * (i + 1), l, v));   // les harmoniques 2 et 3 font deviner le grave aux petits haut-parleurs
+      trait(t, .46, .06, l * 110); } if (a || !vif()) vis(t, () => { this.fond = t + l; });
   },
   frappe(k, t, b, a, d) {
     const i = ((k % this.L) + this.L) % this.L, q = this.p[i]; if (q < 0 || !this.seuil(i, d)) return;
@@ -244,7 +250,7 @@ export const PHA = {
     if (seul) {
       if (this.reste > 0) this.reste--;
       const but = v > 0 ? Math.floor(ph + 1e-9) + 1 : Math.ceil(ph - 1e-9) - 1;
-      if (v && (v > 0 ? q >= but - 1e-6 : q <= but + 1e-6)) { q = but; this.reste = this.tenue * this.L; }   // recalé
+      if (v && (v > 0 ? q >= but - 1e-6 : q <= but + 1e-6)) { q = but; this.reste = this.tenue * this.L; this.basse(t + d, a); }   // recalé
     }
     this.frappe(n, t, 0, a, D);
     const x = n + ph, y = n + 1 + q; for (let k = Math.ceil(x); k < y; k++) this.frappe(k, t + (k - x) / (y - x) * d, 1, a, D);
@@ -268,6 +274,7 @@ export const PHA = {
         for (const x of [x0, x0 - W]) for (const [u, l] of T) { const A = net(x + u * w); g.fillRect(A, y, net(x + (u + l) * w) - A, h); }
       });
     });
+    if (now < this.fond) g.fillRect(0, H - h, W, 2 * h - H);
     g.restore();
   },
 };
