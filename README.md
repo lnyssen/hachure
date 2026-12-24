@@ -52,3 +52,8 @@ Cible : Waveshare ESP32-S3-Touch-AMOLED-2.06, 410 × 502. Programme dans `firmwa
 **À vérifier au premier essai** : rendu des graves, délai entre le doigt et le son, images par seconde (le port série écrit les mesures toutes les 5 secondes), second doigt, sens de l’inclinaison (`INCLINE_X`, `INCLINE_Y`).
 
 **Pas fait** : le micro de la carte. Le réglage « bruit de la pièce » y reste à 15 %.
+
+## Licence
+Code sous licence MIT (`LICENSE`). Deux éléments gardent la leur :
+- le pilote `firmware/hachure/es8311*`, d’Espressif : Apache 2.0 (`firmware/hachure/LICENSE-es8311.txt`) ;
+- la police Inter Tight, dans `firmware/polices/` et `firmware/hachure/police.h` : SIL Open Font License (`firmware/polices/OFL-InterTight.txt`).
