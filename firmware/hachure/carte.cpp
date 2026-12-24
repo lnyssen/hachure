@@ -146,7 +146,29 @@ static void incline() {
   Verrou v; moteur.S.tx += (sec(x - rx) - moteur.S.tx) * .2; moteur.S.ty += (sec(y - ry) - moteur.S.ty) * .2;
   if (fabs(moteur.S.tx) < .002) moteur.S.tx = 0; if (fabs(moteur.S.ty) < .002) moteur.S.ty = 0;
 }
-static void tacheGestes(void *) { for (;;) { boutons(); doigts(); incline(); vTaskDelay(pdMS_TO_TICKS(6)); } }
+// ---------- batterie : calculée depuis la tension, comme pour la montre Lo-Res (la jauge de l’AXP2101 se trompe hors charge) ----------
+static XPowersPMU pmu; static bool pmuOk = false; static volatile int batt = -1; static volatile bool charge = false, enCharge = false; static volatile int tension = 0, jauge = -1;
+struct Memoire { int32_t p, verif; }; RTC_NOINIT_ATTR static Memoire memoire;   // le dernier chiffre survit au sommeil
+static int pourcent(int mv) {
+  static const int16_t T[][2] = {{4150, 100}, {4080, 95}, {4000, 88}, {3950, 80}, {3900, 72}, {3850, 63}, {3800, 53}, {3760, 43}, {3730, 35}, {3700, 27}, {3680, 20}, {3650, 14}, {3600, 8}, {3500, 3}, {3400, 0}};
+  if (mv >= T[0][0]) return 100;
+  for (int i = 1; i < 15; i++) if (mv >= T[i][0]) return T[i][1] + (T[i - 1][1] - T[i][1]) * (mv - T[i][0]) / (T[i - 1][0] - T[i][0]);
+  return 0;
+}
+static void batterie(int chute) {                         // chute : ce que la carte allumée retire à la tension, en mV (estimé, pas mesuré)
+  static uint32_t dernier = 0; static float moyenne = 0; static int base = -1, jauge0 = 0; uint32_t t = millis();
+  if (!pmuOk || (dernier && t - dernier < (batt < 0 ? 200 : 5000))) return; dernier = t;
+  bool cable = pmu.isVbusIn(), change = cable != charge || !moyenne; int mv = pmu.getBattVoltage(), p; if (mv < 3000 || mv > 4500) return;
+  if (change) { int s = mv, n = 1; for (int i = 0; i < 4; i++) { delay(5); int v = pmu.getBattVoltage(); if (v >= 3000 && v <= 4500) { s += v; n++; } } moyenne = (float)s / n; }
+  else moyenne += (mv - moyenne) / 12;                    // environ une minute
+  int garde = memoire.verif == ~memoire.p && memoire.p >= 0 && memoire.p <= 100 ? memoire.p : -1;
+  if (cable) {                                            // en charge, la tension ment : dernier chiffre connu, plus ce que la jauge a gagné
+    int j = pmu.getBatteryPercent(); if (base < 0) { base = garde >= 0 ? garde : max(j, 0); jauge0 = j; }
+    p = pmu.isCharging() ? min(base + max(0, j - jauge0), 99) : garde >= 99 || mv >= 4100 ? 100 : base;
+  } else { base = -1; p = pourcent((int)moyenne + chute); if (garde >= 0 && p > garde && p < garde + 10) p = garde; }   // sans chargeur, elle ne remonte pas pour un frémissement
+  tension = mv; jauge = pmu.getBatteryPercent(); enCharge = pmu.isCharging(); memoire.p = p; memoire.verif = ~p; batt = p; charge = cable;
+}
+static void tacheGestes(void *) { for (;;) { boutons(); doigts(); incline(); batterie(60); vTaskDelay(pdMS_TO_TICKS(6)); } }
 
 // ---------- écran ----------
 static Arduino_DataBus *bus; static Arduino_CO5300 *dalle;
@@ -161,6 +183,7 @@ template <class F> static void envoieImage(F ligne) {
   }
 }
 static void dessine() {
+  image.batt = batt; image.charge = charge;
   { Verrou v; image.m = moteur; if (moteur.neuf) { moteur.neuf = false; char t[8]; snprintf(t, sizeof t, "%05X", (unsigned)moteur.S.num); dire(t, 2000); } if ((int32_t)(motFin - millis()) > 0) strcpy(image.mot, mot); else image.mot[0] = 0; }
   image.prepare(synthe.maintenant()); envoieImage([](int y, uint8_t *l) { image.ligne(y, l); });
 }
@@ -174,7 +197,7 @@ static bool ecranDemarre() {
 }
 
 // ---------- montre ----------
-static XPowersPMU pmu; static bool pmuOk = false; static SensorPCF85063 horloge; static bool horlogeOk = false;
+static SensorPCF85063 horloge; static bool horlogeOk = false;
 static void ecrit(uint8_t adr, uint8_t reg, uint8_t v) { Wire.beginTransmission(adr); Wire.write(reg); Wire.write(v); Wire.endTransmission(); }
 static void lisHeure() {                                  // l’horloge de la carte garde l’heure UTC, comme pour la montre Lo-Res
   if (!horlogeOk) return; RTC_DateTime d = horloge.getDateTime(); if (d.getYear() < 2026) return;
@@ -187,7 +210,7 @@ static void ordres() {                                    // port série : « T1
     char c = Serial.read(); if (c != '\n' && c != '\r') { if (n < 15) o[n++] = c; continue; } o[n] = 0; n = 0; if (!o[0]) continue;
     time_t t = o[0] == 'T' ? atoll(o + 1) : 0;
     if (t > 1767225600) { struct timeval v = {t, 0}; settimeofday(&v, nullptr); struct tm g; gmtime_r(&t, &g); if (horlogeOk) horloge.setDateTime(RTC_DateTime(g)); }
-    time_t u = time(nullptr); struct tm l; localtime_r(&u, &l); Serial.printf("heure : %04d-%02d-%02d %02d:%02d:%02d, horloge %d, sommeil %d\n", l.tm_year + 1900, l.tm_mon + 1, l.tm_mday, l.tm_hour, l.tm_min, l.tm_sec, horlogeOk, (int)esp_sleep_get_wakeup_cause());
+    time_t u = time(nullptr); struct tm l; localtime_r(&u, &l); Serial.printf("heure : %04d-%02d-%02d %02d:%02d:%02d, horloge %d, sommeil %d, batterie %d %% (%d mV, jauge %d), câble %d, charge %d\n", l.tm_year + 1900, l.tm_mon + 1, l.tm_mday, l.tm_hour, l.tm_min, l.tm_sec, horlogeOk, (int)esp_sleep_get_wakeup_cause(), (int)batt, (int)tension, (int)jauge, (int)charge, (int)enCharge);
   }
 }
 static void dors() {                                      // même suite que la montre Lo-Res 2.3 ; réveil par un bouton seulement
@@ -206,8 +229,8 @@ static void montre() {                                    // revient seulement s
   if (imu.begin(Wire, QMI8658_L_SLAVE_ADDRESS, I2C_SDA, I2C_SCL)) { imu.disableAccelerometer(); imu.powerDown(); }
   static Cadran c; uint32_t debut = millis(); bool bas0 = true;   // le bouton qui a réveillé la carte ne compte pas
   while (millis() - debut < 8000) {
-    ordres(); time_t t = time(nullptr); struct tm l; localtime_r(&t, &l); c.h = l.tm_hour; c.min = l.tm_min;
-    if (l.tm_year < 126) strcpy(c.texte, "heure non r\x7fgl\x7f" "e"); else if (pmuOk && !pmu.isVbusIn() && pmu.getBattVoltage() > 2500 && pmu.getBattVoltage() < 3600) strcpy(c.texte, "batterie faible"); else c.date(l.tm_wday, l.tm_mday, l.tm_mon);
+    ordres(); batterie(30); c.batt = batt; c.charge = charge; time_t t = time(nullptr); struct tm l; localtime_r(&t, &l); c.h = l.tm_hour; c.min = l.tm_min;
+    c.reglee = l.tm_year >= 126;
     envoieImage([](int y, uint8_t *q) { c.ligne(y, q); });
     if (digitalRead(BOUTON_HAUT) == LOW) return;
     bool bas = digitalRead(BOUTON_BAS) == HIGH; if (bas && !bas0) break; bas0 = bas; delay(20);
@@ -241,7 +264,7 @@ void setup() {
   else { moteur.puits = joue; moteur.charge(esp_random(), .15); }
   garde.montre = false; garde.version = 0;                 // un redémarrage imprévu repart d’un morceau neuf
   sonOk = sonDemarre();
-  Serial.printf("Hachure 0.3 : morceau %05X, écran %d, son %d, alimentation %d, inclinaison %d, horloge %d\n", (unsigned)moteur.S.num, ecranOk, sonOk, pmuOk, imuOk, horlogeOk);
+  Serial.printf("Hachure 0.4 : morceau %05X, écran %d, son %d, alimentation %d, inclinaison %d, horloge %d\n", (unsigned)moteur.S.num, ecranOk, sonOk, pmuOk, imuOk, horlogeOk);
   xTaskCreatePinnedToCore(tacheSon, "son", 8192, nullptr, 20, nullptr, 0);
   xTaskCreatePinnedToCore(tacheGestes, "gestes", 6144, nullptr, 5, nullptr, 0);
 }

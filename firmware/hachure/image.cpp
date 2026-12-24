@@ -1,4 +1,5 @@
 #include "image.h"
+#include "pile.h"
 #include "police.h"
 #include <math.h>
 #include <string.h>
@@ -92,9 +93,10 @@ void Image::ligne(int y, uint8_t *l) {
     else if (i == 1) trame(y, l, x + w / 2 - LARGEUR / 2.f, zy + h / 2 - HAUTEUR / 2.f, c0, c1);
     else signal(y, l, x, w / LARGEUR, zy, c0, c1);
   }
-  if (motL && y >= 32 && y < 94) {                   // le mot, noir sur blanc, dans une marge noire
-    int w = motL + 32, x0 = (LARGEUR - w) / 2; memset(l + x0 - 8, 0, w + 16); if (y < 40 || y >= 86) return; memset(l + x0, 255, w);
-    int x = x0 + 16, yy = y - 50; if (yy < 0 || yy >= POLICE_H) return;
+  pile(y, l, batt, charge);
+  if (motL && y >= 58 && y < 120) {                   // le mot, noir sur blanc, dans une marge noire
+    int w = motL + 32, x0 = (LARGEUR - w) / 2; memset(l + x0 - 8, 0, w + 16); if (y < 66 || y >= 112) return; memset(l + x0, 255, w);
+    int x = x0 + 16, yy = y - 76; if (yy < 0 || yy >= POLICE_H) return;
     for (const char *p = mot; *p; p++) { const Glyphe &c = GLYPHES[(uint8_t)*p - 32]; for (int i = 0; i < c.l; i++) { int a = ENCRE[c.o + yy * c.l + i]; if (a) l[x + c.dx + i] = 255 - a; } x += c.av; }
   }
 }

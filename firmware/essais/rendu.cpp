@@ -9,7 +9,7 @@
 #include <string>
 static Moteur m; static Synthe s; static Image im;
 int main(int n, char **v) {   // numéro vue durée sortie [instants…]
-  m.S.vue = atoi(v[2]); double fin = atof(v[3]); std::string d = v[4]; if (getenv("BRUIT")) m.S.bruit = atof(getenv("BRUIT")); if (getenv("DENS")) m.S.dens = atof(getenv("DENS")); if (getenv("MOT")) strcpy(im.mot, getenv("MOT"));
+  m.S.vue = atoi(v[2]); double fin = atof(v[3]); std::string d = v[4]; if (getenv("BRUIT")) m.S.bruit = atof(getenv("BRUIT")); if (getenv("DENS")) m.S.dens = atof(getenv("DENS")); if (getenv("BATT")) { im.batt = atoi(getenv("BATT")); im.charge = getenv("CHARGE"); } if (getenv("MOT")) strcpy(im.mot, getenv("MOT"));
   s.demarre(); m.puits = [](const Note &q) { s.joue(q); }; m.charge(strtoul(v[1], 0, 16), .05);
   FILE *f = fopen((d + ".f32").c_str(), "wb"); float b[BLOC]; int k = 5, plein = 0; float crete = 0; double e = 0; long N = 0;
   while (s.maintenant() < fin) {
