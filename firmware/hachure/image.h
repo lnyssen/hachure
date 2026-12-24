@@ -4,7 +4,8 @@
 #include "moteur.h"
 
 struct Image {
-  Moteur m; char mot[32] = "";                   // copie de l’état, prise sous verrou ; mot affiché en haut, vide sinon
+  Moteur m; int batt = -1; bool charge = false;    // batterie en %, -1 si inconnue
+  char mot[32] = "";                   // copie de l’état, prise sous verrou ; mot affiché en haut, vide sinon
   void prepare(double t);                        // une fois par image
   void ligne(int y, uint8_t *l);                 // LARGEUR octets
 private:

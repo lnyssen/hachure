@@ -1,4 +1,4 @@
-// Hachure – la montre, quand l’instrument est arrêté : heures, soixante traits pour les minutes, date, minutes.
+// Hachure – la montre, quand l’instrument est arrêté : heures, minutes, et la batterie en haut à droite.
 #pragma once
 #include <stdint.h>
-struct Cadran { int h = 0, min = 0; char texte[40] = ""; void date(int jour, int quantieme, int mois); void ligne(int y, uint8_t *l) const; };
+struct Cadran { int h = 0, min = 0, batt = -1; bool charge = false, reglee = true; void ligne(int y, uint8_t *l) const; };

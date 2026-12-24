@@ -26,7 +26,9 @@ Essai local : `python3 -m http.server` dans `web/`, puis http://localhost:8000. 
 ## Carte
 Cible : Waveshare ESP32-S3-Touch-AMOLED-2.06, 410 × 502. Programme dans `firmware/hachure/`, installé sur la carte depuis le 24/12/2026.
 
-**À l’arrêt, une montre.** Heure, minutes en hachures, date. Son, tactile, inclinaison et micros sont éteints ; après 8 secondes l’écran aussi, et le processeur passe en sommeil profond. Bouton du bas : l’heure. Bouton du haut : l’instrument reprend le morceau au même endroit.
+**À l’arrêt, une montre.** Heure, minutes et batterie, rien d’autre. Son, tactile, inclinaison et micros sont éteints ; après 8 secondes l’écran aussi, et le processeur passe en sommeil profond. Bouton du bas : l’heure. Bouton du haut : l’instrument reprend le morceau au même endroit.
+
+**La batterie**, en haut à droite de tous les écrans : une barre par 20 %, et un éclair quand le câble est branché. Le pourcentage est estimé depuis la tension, parce que la jauge de la puce d’alimentation se trompe sur cette batterie.
 
 **Régler l’heure** : envoyer `T` suivi des secondes depuis 1970 sur le port série (115200), par exemple `T1798119000`. `?` donne l’heure. L’horloge de la carte la garde.
 
@@ -47,6 +49,7 @@ Cible : Waveshare ESP32-S3-Touch-AMOLED-2.06, 410 × 502. Programme dans `firmwa
 | `synthe` | son à 48 kHz, 96 voix, portage de `web/son.js` |
 | `image` | image calculée ligne par ligne, sans mémoire d’écran |
 | `cadran` | la montre |
+| `pile` | la batterie, en haut à droite |
 | `carte.cpp`, `broches.h` | écran, tactile, boutons, inclinaison, haut-parleur |
 | `es8311*` | pilote du codec (Espressif, licence Apache 2.0) |
 
