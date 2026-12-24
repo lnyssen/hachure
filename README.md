@@ -6,6 +6,7 @@ Instrument génératif en noir et blanc : l’image est calculée depuis le son.
 
 ## Règles du jeu
 - Trois couches : **Code** (16 pas, 5 voix, automate cellulaire 30, 90, 110 ou 150), **Trame** (moiré = battement de deux sinus), **Signal** (période des rayures = 10 560 / fréquence, polyrythme 16/12/10/7).
+- Un écran à part, **Phase** (page web seulement pour l’instant) : deux peignes identiques, l’un dérive puis se recale d’un pas ; au milieu, le ou exclusif des deux. Un tour complet ramène l’unisson et un nouveau motif. Il ne joue pas dans Ensemble : les morceaux numérotés ne changent pas.
 - Un **numéro** de cinq caractères (00000 à FFFFF) fixe tout. À réglages égaux et sans intervention, il rejoue le même morceau : 12 parties de 8 mesures, 3 min 12 à 120.
 - Sinus, bruit, clics, impulsion, donnée binaire lue à voix haute (1 = 1 200 Hz, 0 = 2 200 Hz). Rien d’échantillonné, pas de réverbération.
 - Noir, blanc, aucun dégradé, aucun gris.
@@ -15,7 +16,7 @@ Instrument génératif en noir et blanc : l’image est calculée depuis le son.
 |---|---|
 | `web/etat.js` | état partagé, hasard rejouable |
 | `web/son.js` | synthèse, enregistrement |
-| `web/couches.js` | les trois couches, la forme, l’écran Ensemble |
+| `web/couches.js` | les trois couches, Phase, la forme, l’écran Ensemble |
 | `web/affiche.js` | affiche SVG 500 × 700 mm, 64 mesures |
 | `web/app.js` | horloge, doigts, capteurs, commandes |
 

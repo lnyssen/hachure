@@ -25,7 +25,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border-botto
 #forme i{flex:1;background:repeating-linear-gradient(90deg,#000 0 1px,transparent 1px 4px)}
 #forme i.fait{background:#000}#forme i.la{background:linear-gradient(#000,#000) 0 0/var(--p,0%) 100% no-repeat,repeating-linear-gradient(90deg,#000 0 1px,transparent 1px 4px)}
 .pt{font-size:15px}#tps{margin-top:8px;font-variant-numeric:tabular-nums}
-.ch{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.ch{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
 .ch button{padding:6px 6px 9px;font-size:15px}.ch canvas{display:block;width:100%;height:auto;margin-bottom:8px;background:#000}
 #exp{min-height:4.4em}
 .re{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 24px}
@@ -41,4 +41,4 @@ input[type=range]::-moz-range-thumb{width:8px;height:30px;border:0;background:#0
 .ou{display:flex;flex-wrap:wrap;gap:8px}
 [hidden]{display:none!important}
 :focus-visible{outline:3px solid #767676;outline-offset:2px}
-@media(max-width:640px){main{grid-template-columns:minmax(0,1fr)}.mod{padding:0}#ec{max-width:none}}
+@media(max-width:640px){main{grid-template-columns:minmax(0,1fr)}.mod{padding:0}#ec{max-width:none}.ch{grid-template-columns:repeat(3,minmax(0,1fr))}}
