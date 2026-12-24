@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Hachure</title>
+<meta name="claude:search" content="Hachure, instrument génératif en noir et blanc où l’image est calculée depuis le son. Trois couches, un séquenceur en code-barres, un moiré et des rayures de fréquence, composent ensemble des morceaux numérotés et rejouables. On touche, on penche, on fait bégayer, on enregistre, on tire une affiche vectorielle. Esprit musique électronique minimale, glitch et art sonore.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="hachure.css"></head><body>
+<header><h1>Hachure</h1>
+<form id="fn"><label for="num">Morceau</label><input id="num" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Numéro du morceau, cinq caractères de 0 à F"><button type="button" id="neuf">Nouveau</button></form></header>
+<canvas id="par" role="img" aria-label="Partition en direct : chaque son laisse un trait"></canvas>
+<main>
+<div class="mod" id="mod"><canvas id="ec" width="820" height="1004" tabindex="0" aria-label="Écran de l’instrument. Touchez ou glissez pour jouer, ou utilisez les touches 1 à 9."></canvas></div>
+<div class="cmd">
+ <div class="gr"><button id="son" aria-pressed="false">Écouter</button><button id="beg">Bégayer</button><button id="fig" aria-pressed="false">Figer</button></div>
+ <div><div id="forme" role="img" aria-label="Forme du morceau"></div><p class="pt" id="tps"></p></div>
+ <div class="ch" id="ch">
+ <button aria-pressed="true"><canvas width="164" height="200"></canvas>Ensemble</button>
+ <button aria-pressed="false"><canvas width="164" height="200"></canvas>Code</button>
+ <button aria-pressed="false"><canvas width="164" height="200"></canvas>Trame</button>
+ <button aria-pressed="false"><canvas width="164" height="200"></canvas>Signal</button></div>
+ <p id="exp"></p>
+ <div class="re">
+ <div><span class="lb" id="lp">Pencher</span><div id="pen" tabindex="0" role="application" aria-labelledby="lp" aria-describedby="lpd"></div><span id="lpd" hidden>Glissez la croix, ou utilisez les flèches.</span></div>
+ <div><label for="tem">Tempo <output id="otem"></output></label><input type="range" id="tem" min="60" max="160" value="120"><label for="den">Densité</label><input type="range" id="den" min="0" max="100" value="60"></div>
+ <div><label for="bru">Bruit de la pièce</label><input type="range" id="bru" min="0" max="100" value="15"></div>
+ <div><label for="vol">Volume</label><input type="range" id="vol" min="0" max="100" value="55"></div></div>
+ <div class="ou"><button id="mic" aria-pressed="false">Écouter la pièce</button><button id="cap" aria-pressed="false" hidden>Pencher le téléphone</button><button id="ple">Plein écran</button><button id="aff" hidden>Tirer l’affiche</button><button id="enr" aria-pressed="false" hidden>Enregistrer le son</button></div>
+ <p class="pt" id="info" role="status">Clavier&nbsp;: 1 à 9 pour jouer, espace pour bégayer. Images très contrastées, qui bougent vite.</p>
+</div></main>
+<script type="module" src="app.js"></script></body></html>

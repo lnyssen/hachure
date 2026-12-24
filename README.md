@@ -1,0 +1,54 @@
+# Hachure
+
+Instrument génératif en noir et blanc : l’image est calculée depuis le son. Né le 24/12/2026, projet à part de la montre Lo-Res.
+
+**Le nom.** Des traits parallèles qui font une valeur de gris, et un son haché.
+
+## Règles du jeu
+- Trois couches : **Code** (16 pas, 5 voix, automate cellulaire 30, 90, 110 ou 150), **Trame** (moiré = battement de deux sinus), **Signal** (période des rayures = 10 560 / fréquence, polyrythme 16/12/10/7).
+- Un **numéro** de cinq caractères (00000 à FFFFF) fixe tout. À réglages égaux et sans intervention, il rejoue le même morceau : 12 parties de 8 mesures, 3 min 12 à 120.
+- Sinus, bruit, clics, impulsion, donnée binaire lue à voix haute (1 = 1 200 Hz, 0 = 2 200 Hz). Rien d’échantillonné, pas de réverbération.
+- Noir, blanc, aucun dégradé, aucun gris.
+
+## Fichiers
+| Fichier | Rôle |
+|---|---|
+| `web/etat.js` | état partagé, hasard rejouable |
+| `web/son.js` | synthèse, enregistrement |
+| `web/couches.js` | les trois couches, la forme, l’écran Ensemble |
+| `web/affiche.js` | affiche SVG 500 × 700 mm, 64 mesures |
+| `web/app.js` | horloge, doigts, capteurs, commandes |
+
+L’ordre des tirages au hasard compte : toute modification de `web/couches.js` se reporte dans `firmware/hachure/moteur.cpp`.
+
+Essai local : `python3 -m http.server` dans `web/`, puis http://localhost:8000. Affiche et enregistrement du son : seulement dans l’artefact claude.ai.
+
+## Carte
+Cible : Waveshare ESP32-S3-Touch-AMOLED-2.06, 410 × 502. Programme dans `firmware/hachure/`, compilé le 24/12/2026, **jamais essayé sur la carte**.
+
+| Geste | Effet |
+|---|---|
+| Un ou deux doigts | jouer, comme sur la page |
+| Bouton du haut, bref | nouveau morceau |
+| Bouton du haut, long (0,6 s) | écran suivant |
+| Bouton du haut tenu, doigt glissé | volume (vertical), densité (horizontal) |
+| Bouton du bas, bref | figer ou reprendre |
+| Bouton du bas, tenu | bégayer (à 6 s, la carte s’éteint : c’est le matériel) |
+| Incliner | comme la croix de la page ; le zéro se recale en une vingtaine de secondes |
+
+| Fichier | Rôle |
+|---|---|
+| `moteur` | partition et trois couches, portage de `web/couches.js` |
+| `synthe` | son à 48 kHz, 96 voix, portage de `web/son.js` |
+| `image` | image calculée ligne par ligne, sans mémoire d’écran |
+| `carte.cpp`, `broches.h` | écran, tactile, boutons, inclinaison, haut-parleur |
+| `es8311*` | pilote du codec (Espressif, licence Apache 2.0) |
+
+**Vérifier sans la carte** : `firmware/essais/essais.sh` compare les notes de la carte et de la page sur 7 morceaux, puis secoue l’instrument au hasard.
+
+**Compiler** : cœur Arduino esp32 3.3.11, bibliothèques GFX Library for Arduino 1.6.9, SensorLib 0.3.1, XPowersLib 0.3.0.
+`arduino-cli compile -b esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=32M,PSRAM=opi,PartitionScheme=app5M_fat24M_32MB firmware/hachure`
+
+**À vérifier au premier essai** : rendu des graves, délai entre le doigt et le son, images par seconde (le port série écrit les mesures toutes les 5 secondes), second doigt, sens de l’inclinaison (`INCLINE_X`, `INCLINE_Y`).
+
+**Pas fait** : le micro de la carte. Le réglage « bruit de la pièce » y reste à 15 %.
