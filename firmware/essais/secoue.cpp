@@ -11,7 +11,7 @@ int main() {
     double t = s.maintenant(); double h = r();
     if (h < .1) { int i = r.de(2); if (!la[i]) { la[i] = true; m.doigts++; } m.pose(d[i], r.de(LARGEUR), r.de(HAUTEUR), t, im.mot, sizeof im.mot); }
     else if (h < .13) { int i = r.de(2); if (la[i]) { la[i] = false; m.doigts--; m.leve(d[i]); } }
-    else if (h < .14) { m.S.vue = r.de(4); for (int i = 0; i < 2; i++) if (la[i]) { la[i] = false; m.doigts--; m.leve(d[i]); } }
+    else if (h < .14) { m.S.vue = r.de(NB_VUES); for (int i = 0; i < 2; i++) if (la[i]) { la[i] = false; m.doigts--; m.leve(d[i]); } }
     else if (h < .142) m.suivant(t); else if (h < .15) m.S.begaie = !m.S.begaie; else if (h < .155) m.S.fige = !m.S.fige;
     else if (h < .2) { m.S.tx = r() * 2 - 1; m.S.ty = r() * 2 - 1; } else if (h < .205) { m.S.dens = r(); m.S.vol = r(); m.S.bruit = r(); }
     m.avance(t + (double)BLOC / FE); s.bloc(m, b); for (float x : b) { if (!(fabsf(x) < .96f)) mal++; crete = fmaxf(crete, fabsf(x)); }

@@ -132,6 +132,54 @@ void Moteur::pasSignal(double t) {
   c.n++;
 }
 
+/* ---------- 4. Phase ---------- */
+void Phase::cree(Alea a0, double t0) {
+  r = a0; L = r() < .5 ? 16 : 12; f = 55 * (2 + r.de(3) * .5); sens = r() < .5 ? -1 : 1; tenue = 1 + r.de(2); glisse = 1 + r.de(2);
+  tr = 1; n = 0; ph = 0; reste = tenue * L; fixe = -1; motifs = 0; t = t0; d = 1; a = b = 0; fond = fondFin = -1; neuf = t0; ke = 0;
+  for (auto &x : eclat) for (auto &e : x) e = {-1, -1}; peigne(); memcpy(pv, p, sizeof pv);
+}
+void Phase::peigne() {
+  bool bas = r() < .4; grave = motifs++ % 2 == 1 || (bas && motifs > 1); int k = L / 2 + 1 + r.de(4), o = r.de(L); uint16_t m = eucl(k, L, o); bool g = grave, zero = false;
+  for (int i = 0; i < L; i++) { double h = r(); p[i] = !(m >> i & 1) ? -1 : i % 8 == 0 || (g && h < .2) ? 0 : h < (g ? .68 : .35) ? 1 : h < (g ? .92 : .72) ? 2 : 3; if (!p[i]) zero = true; }
+  if (!zero) p[0] = 0;
+}
+void Moteur::voixPhase(int q, double t, int b) {
+  static const double M[4] = {0, 1, 4, 16}, D[4] = {0, .07, .045, .018}, A[4] = {0, .26, .15, .08}; bool g = pha.grave;
+  double f = pha.f * pha.tr * (g ? .5 : 1) * (b ? 1.5 : 1), v = b ? .8 : 1;
+  if (q == 0) note(N_IMPULSION, t, 55, .1, .6 * v); else note(N_SINUS, t, f * M[q], D[q] * (g ? 1.7 : 1), (q == 1 && g ? .32 : A[q]) * v);
+  if (g && q == 1) note(N_SINUS, t, f * 2, .12, .1 * v);
+  note(N_BRUIT, t, b ? 5200 : 1800, .0014, .4 * v);
+}
+void Moteur::frappe(int k, double t, int b, bool a, double d) {
+  Phase &c = pha; int i = ((k % c.L) + c.L) % c.L, q = c.p[i]; if (q < 0 || !seuilPhase(q, i, d, S.ty)) return;
+  if (a) { voixPhase(q, t, b); c.eclat[b][c.ke++ & 3] = {i, t}; }
+}
+void Moteur::pasPhase(double t) {
+  Phase &c = pha; double d = pas16(), D = dens(), ph = c.ph; bool a = joue(3); if (!S.begaie) c.fixe = -1; else if (c.fixe < 0) c.fixe = c.n;
+  c.t = t; c.d = d; c.a = c.b = ph;
+  if (S.begaie) {
+    double e = floor(ph), f = ph - e; for (int j = 0; j < 3; j++) { frappe(c.fixe, t + j * d / 3, 0, a, D); frappe(c.fixe + (int)e, t + (j + f) * d / 3, 1, a, D); }
+    c.n++; return;
+  }
+  double v = 0; bool seul = false;               // pas gagnés par pas, et si le peigne a le droit de s’arrêter
+  if (S.fige || c.nd > 1) ; else if (c.main) v = c.vmain; else if (fabs(S.tx) > .02) v = S.tx * .12;
+  else { seul = true; if (c.reste <= 0) v = c.sens / (double)(c.glisse * c.L); }
+  double q = ph + v; if (v) { c.sens = v < 0 ? -1 : 1; c.reste = 0; }
+  if (seul) {
+    if (c.reste > 0) c.reste--;
+    double but = v > 0 ? floor(ph + 1e-9) + 1 : ceil(ph - 1e-9) - 1;
+    if (v && (v > 0 ? q >= but - 1e-6 : q <= but + 1e-6)) {      // recalé : une basse longue, dont les harmoniques 2 et 3 font deviner le grave
+      q = but; c.reste = c.tenue * c.L; static const double A[3] = {.42, .17, .1};
+      if (a) { for (int i = 0; i < 3; i++) note(N_SINUS, t + d, c.f * .5 * (i + 1), d * 3, A[i]); c.fond = t + d; c.fondFin = t + d * 4; }
+    }
+  }
+  frappe(c.n, t, 0, a, D);
+  double x = c.n + ph, y = c.n + 1 + q; for (int k = (int)ceil(x); k < y; k++) frappe(k, t + (k - x) / (y - x) * d, 1, a, D);
+  c.ph = c.b = q;
+  if (q != ph && fmod(q, c.L) == 0) { c.ph = 0; if (!S.fige) { memcpy(c.pv, c.p, sizeof c.pv); c.peigne(); c.neuf = t + d; } }   // tour complet, unisson : nouveau motif
+  c.n++;
+}
+
 /* ---------- 0. Ensemble ---------- */
 void Ensemble::cree(Alea r) {
   double a = .3 + r() * .2, b = .34 + r() * .3; int k = r.de(4);
@@ -144,14 +192,14 @@ void Ensemble::cree(Alea r) {
 /* ---------- horloge ---------- */
 void Moteur::charge(uint32_t num, double t) {
   S.num = num & 0xFFFFF; auto g = [&](int i) { return Alea{S.num * 31 + i}; };
-  cod.cree(g(1)); tra.cree(g(2), t); sig.cree(g(3)); ens.cree(g(4)); forme.cree(g(5)); pr = hz = t; neuf = true;
+  cod.cree(g(1)); tra.cree(g(2), t); sig.cree(g(3)); ens.cree(g(4)); forme.cree(g(5)); pha.cree(g(6), t); pr = hz = t; neuf = true;
 }
 void Moteur::avance(double lim) {
   while (pr < lim) {
     // la Trame avance jusqu’au pas, pour entendre la même partie que les deux autres
     if (hz < pr) { avanceTrame(hz, pr); hz = pr; }
     if (forme.n >= PAS_MORCEAU) { if (S.fige) forme.n = 0; else { suivant(pr); continue; } }
-    pasCode(pr); pasSignal(pr); forme.n++; pr += pas16() / (1 + (S.vue == V_CODE ? S.tx * .5 : 0));
+    pasCode(pr); pasSignal(pr); pasPhase(pr); forme.n++; pr += pas16() / (1 + (S.vue == V_CODE ? S.tx * .5 : 0));
   }
   if (hz < lim) { avanceTrame(hz, lim); hz = lim; }
 }
@@ -170,10 +218,14 @@ void Moteur::pose(Doigt &p, double x, double y, double t, char *texte, int n) {
   } else if (p.couche == 1) {
     tra.rap = RAP[(int)cl(floor(x / LARGEUR * 7), 0, 6)]; tra.k = 1 + (int)arrondi((1 - y / HAUTEUR) * 11);
     int e = (int)arrondi(ecart() * 10); snprintf(texte, n, "%d Hz + %d,%d Hz", (int)fTrame(), e / 10, e % 10);
+  } else if (p.couche == 3) {
+    static const double TRP[7] = {.5, .75, 1, 1.5, 2, 3, 4}; if (!p.phase) { p.phase = true; pha.nd++; } if (pha.nd > 1) { snprintf(texte, n, "Phase tenue"); return; }
+    double u = x / LARGEUR * 2 - 1, s = fabs(u) < .1 ? 0 : (fabs(u) - .1) / .9; pha.main = true; pha.vmain = (u < 0 ? -1 : 1) * s * s * .25; pha.tr = TRP[(int)cl(floor((1 - y / HAUTEUR) * 7), 0, 6)];
+    int e = (int)arrondi(fabs(pha.vmain) * 1000); if (!e) snprintf(texte, n, "sans d\x7frive"); else snprintf(texte, n, "d\x7frive %c%d,%d %%", u < 0 ? '-' : '+', e / 10, e % 10);
   } else {
     int j = 3; for (int i = 3; i >= 0; i--) if (x < sig.b[i].x + sig.b[i].w) j = i;
     if (p.bande >= 0 && p.bande != j) sig.b[p.bande].tenu = false; p.bande = j;
     sig.b[j].tenu = true; sig.b[j].h = (int)cl(arrondi(2 * pow(32, 1 - y / HAUTEUR)), 2, 64); snprintf(texte, n, "%d Hz", 55 * sig.b[j].h);
   }
 }
-void Moteur::leve(Doigt &p) { if (p.bande >= 0) sig.b[p.bande].tenu = false; p = Doigt(); }
+void Moteur::leve(Doigt &p) { if (p.phase && !--pha.nd) pha.main = false; if (p.bande >= 0) sig.b[p.bande].tenu = false; p = Doigt(); }

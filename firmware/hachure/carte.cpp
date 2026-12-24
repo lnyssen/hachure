@@ -121,7 +121,7 @@ static void boutons() {
     if (haut) { hautDepuis = t; hautServi = false; }
     else if (!hautServi) { leveTout(); Verrou v; moteur.suivant(synthe.maintenant()); }
   } else if (haut && !hautServi && t - hautDepuis > 600) {
-    static const char *NOM[] = {"Ensemble", "Code", "Trame", "Signal"};
+    static const char *NOM[] = {"Ensemble", "Code", "Trame", "Signal", "Phase"};
     hautServi = true; leveTout(); Verrou v; moteur.S.vue = (moteur.S.vue + 1) % NB_VUES; dire(NOM[moteur.S.vue]);
   }
   static bool deux = false;                                                  // les deux boutons ensemble
@@ -264,7 +264,7 @@ void setup() {
   else { moteur.puits = joue; moteur.charge(esp_random(), .15); }
   garde.montre = false; garde.version = 0;                 // un redémarrage imprévu repart d’un morceau neuf
   sonOk = sonDemarre();
-  Serial.printf("Hachure 0.4 : morceau %05X, écran %d, son %d, alimentation %d, inclinaison %d, horloge %d\n", (unsigned)moteur.S.num, ecranOk, sonOk, pmuOk, imuOk, horlogeOk);
+  Serial.printf("Hachure 0.5 : morceau %05X, écran %d, son %d, alimentation %d, inclinaison %d, horloge %d\n", (unsigned)moteur.S.num, ecranOk, sonOk, pmuOk, imuOk, horlogeOk);
   xTaskCreatePinnedToCore(tacheSon, "son", 8192, nullptr, 20, nullptr, 0);
   xTaskCreatePinnedToCore(tacheGestes, "gestes", 6144, nullptr, 5, nullptr, 0);
 }
