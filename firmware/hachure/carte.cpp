@@ -230,7 +230,7 @@ static void montre() {                                    // revient seulement s
   static Cadran c; uint32_t debut = millis(); bool bas0 = true;   // le bouton qui a réveillé la carte ne compte pas
   while (millis() - debut < 8000) {
     ordres(); batterie(30); c.batt = batt; c.charge = charge; time_t t = time(nullptr); struct tm l; localtime_r(&t, &l); c.h = l.tm_hour; c.min = l.tm_min;
-    c.reglee = l.tm_year >= 126;
+    c.reglee = l.tm_year >= 126; c.date(l.tm_wday, l.tm_mday, l.tm_mon);
     envoieImage([](int y, uint8_t *q) { c.ligne(y, q); });
     if (digitalRead(BOUTON_HAUT) == LOW) return;
     bool bas = digitalRead(BOUTON_BAS) == HIGH; if (bas && !bas0) break; bas0 = bas; delay(20);
@@ -264,7 +264,7 @@ void setup() {
   else { moteur.puits = joue; moteur.charge(esp_random(), .15); }
   garde.montre = false; garde.version = 0;                 // un redémarrage imprévu repart d’un morceau neuf
   sonOk = sonDemarre();
-  Serial.printf("Hachure 0.5 : morceau %05X, écran %d, son %d, alimentation %d, inclinaison %d, horloge %d\n", (unsigned)moteur.S.num, ecranOk, sonOk, pmuOk, imuOk, horlogeOk);
+  Serial.printf("Hachure 0.6 : morceau %05X, écran %d, son %d, alimentation %d, inclinaison %d, horloge %d\n", (unsigned)moteur.S.num, ecranOk, sonOk, pmuOk, imuOk, horlogeOk);
   xTaskCreatePinnedToCore(tacheSon, "son", 8192, nullptr, 20, nullptr, 0);
   xTaskCreatePinnedToCore(tacheGestes, "gestes", 6144, nullptr, 5, nullptr, 0);
 }
