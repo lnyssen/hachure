@@ -1,24 +1,25 @@
 // L’instrument : horloge, doigts, commandes, dessin.
 import { W, H, S, cl, tilt, doigts, alea, melange, hex, pas16, mot, dire } from './etat.js';
 import { son, vif, maint, demarre, regle, enregistre, noeuds } from './son.js';
-import { COD, TRA, SIG, ENS, COUCHES, FORME, trace, montreFile, videFile } from './couches.js';
+import { COD, TRA, SIG, PHA, ENS, COUCHES, FORME, trace, montreFile, videFile } from './couches.js';
 import { affiche } from './affiche.js';
 
 const $ = i => document.getElementById(i), BL = '#FFF';
 let mort = matchMedia('(prefers-reduced-motion:reduce)').matches, muet = false;
 const info = t => { $('info').textContent = t; };
-const VUES = [ENS, ...COUCHES];
+const VUES = [ENS, ...COUCHES, PHA];
 const EXP = [
   'Les trois couches jouent ensemble sur un seul écran, découpé d’après le numéro. Elles entrent et sortent au fil du morceau. Touchez une zone pour jouer de sa couche.',
   'Seize pas, cinq voix, impulsion grave en bas, sinus aigu en haut. Tracez des barres\u00a0: la mesure suivante est calculée depuis la vôtre. Dessous, les mesures passées.',
   'Deux grilles, deux sinus presque égaux. Leur écart fait battre le son et glisser le moiré à la même vitesse, calée sur le tempo. De bas en haut, la hauteur.',
   'La fréquence fait la rayure\u00a0: large pour un son grave, fine pour un son aigu. Quatre rythmes de 16, 12, 10 et 7 pas. Tenez une bande, le son devient continu.',
+  'Deux peignes identiques jouent le même rythme. L’un dérive, le motif se défait, puis se recale\u00a0; au milieu, on ne voit que leur écart. Une basse longue marque chaque recalage. Un doigt vers la gauche ou la droite règle la dérive, vers le haut la hauteur. Deux doigts la tiennent.',
 ];
 
 /* ---------- le numéro ---------- */
 function charge(num) {
   leve(); S.num = num & 0xFFFFF;
-  [COD, TRA, SIG, ENS, FORME].forEach((c, i) => c.cree(alea(S.num * 31 + i + 1)));
+  [COD, TRA, SIG, ENS, FORME, PHA].forEach((c, i) => c.cree(alea(S.num * 31 + i + 1)));
   $('num').value = hex(S.num); cale(); forme(true);
 }
 const suivant = () => charge(melange(S.num + 1));
@@ -31,7 +32,7 @@ function programme() {
   if (hz < t - .3) cale();
   while (pr < lim) {
     if (FORME.n >= 1536) { if (S.fige) FORME.n = 0; else { suivant(); return; } }   // fin du morceau : le suivant
-    COD.pas(pr); SIG.pas(pr); FORME.n++; pr += pas16() / (1 + (S.vue === 1 ? tilt.x * .5 : 0));
+    COD.pas(pr); SIG.pas(pr); PHA.pas(pr); FORME.n++; pr += pas16() / (1 + (S.vue === 1 ? tilt.x * .5 : 0));
   }
   if (hz < lim) { TRA.avance(hz, lim); hz = lim; }
   if (vif()) { TRA.son(); SIG.son(); }
@@ -148,4 +149,4 @@ const lance = d => {
   if (d?.S) Object.assign(S, d.S, { begaie: false }); montre(); setInterval(programme, 25); requestAnimationFrame(tour);
 };
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ S: { ...S } })); hot?.ready ? hot.ready(lance) : lance(hot?.data);
-if (location.hostname === 'localhost') window.__h = { S, COD, TRA, SIG, ENS, FORME, charge, affiche, noeuds, son, trace, programme, tilt };
+if (location.hostname === 'localhost') window.__h = { S, COD, TRA, SIG, PHA, ENS, FORME, charge, affiche, noeuds, son, trace, programme, tilt };

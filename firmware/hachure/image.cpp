@@ -1,6 +1,5 @@
 #include "image.h"
 #include "pile.h"
-#include "police.h"
 #include <math.h>
 #include <string.h>
 
@@ -27,7 +26,21 @@ void Image::prepare(double t) {
     const Bande &b = m.sig.b[i]; double v = b.ph + (b.tenu ? t * 1.2 : 0) + glisse; bph[i] = (float)(v - floor(v));
     bP[i] = 192.f / b.h; bE[i] = b.tenu || t < b.fin ? bP[i] / 2 : fminf(1.4f, bP[i] * .22f);
   }
-  motL = 0; for (const char *p = mot; *p; p++) motL += GLYPHES[(uint8_t)*p - 32].av;
+  if (m.S.vue == V_PHASE) phase(t);
+}
+
+void Image::phase(double t) {                        // tout se joue sur trois lignes, recopiées ensuite
+  static const float U[4][5] = {{0}, {0, .5f}, {0, .3f, .6f}, {0, .18f, .36f, .54f, .72f}}, E[4] = {.8f, .3f, .15f, .08f}; static const int N[4] = {1, 2, 3, 5};
+  const Phase &c = m.pha; const int8_t *p = t < c.neuf ? c.pv : c.p; const float w = (float)LARGEUR / c.L; const double dens = m.dens(), u = (t - c.t) / c.d, ph = c.a + (c.b - c.a) * (u < 0 ? 0 : u > 1 ? 1 : u);
+  for (int b = 0; b < 2; b++) {
+    uint8_t *l = rang[b * 2]; memset(l, 0, LARGEUR);
+    for (int i = 0; i < c.L; i++) {
+      int q = p[i]; if (q < 0 || !Moteur::seuilPhase(q, i, dens, m.S.ty)) continue; bool ec = false; for (auto &e : c.eclat[b]) if (e.i == i && t >= e.t && t < e.t + .07) ec = true;
+      double x = i - (b ? ph : 0); x -= floor(x / c.L) * c.L; float x0 = (float)x * w;
+      for (int j = 0; j < (ec ? 1 : N[q]); j++) { int a = (int)(x0 + U[q][j] * w + .5f), z = (int)(x0 + (ec ? .98f : U[q][j] + E[q]) * w + .5f); for (int k = a; k < z; k++) l[k < LARGEUR ? k : k - LARGEUR] = 255; }
+    }
+  }
+  uint8_t f = t >= c.fond && t < c.fondFin ? 255 : 0; for (int i = 0; i < LARGEUR; i++) rang[1][i] = rang[0][i] ^ rang[2][i] ^ f;
 }
 
 void Image::code(int y, uint8_t *l, float ox, float sx, float oy, float sy, int c0, int c1, bool passe) {
@@ -82,21 +95,16 @@ void Image::signal(int y, uint8_t *l, float ox, float sx, float oy, int c0, int 
 }
 
 void Image::ligne(int y, uint8_t *l) {
-  memset(l, 0, LARGEUR);
+  if (m.S.vue == V_PHASE) memcpy(l, rang[y < 181 ? 0 : y < 321 ? 1 : 2], LARGEUR); else memset(l, 0, LARGEUR);
   if (m.S.vue == V_CODE) code(y, l, 0, 1, 0, 1, 0, LARGEUR, true);
   else if (m.S.vue == V_TRAME) trame(y, l, 0, 0, 0, LARGEUR);
   else if (m.S.vue == V_SIGNAL) signal(y, l, 0, 1, 0, 0, LARGEUR);
-  else for (int i = 0; i < 3; i++) {
+  else if (m.S.vue == V_ENSEMBLE) for (int i = 0; i < 3; i++) {
     const Zone &z = m.ens.z[i]; float x = (float)z.x, zy = (float)z.y, w = (float)z.w, h = (float)z.h;
     int c0 = (int)(x + 2), c1 = (int)(x + w - 1); if (!m.forme.part().c[i] || y < (int)(zy + 2) || y >= (int)(zy + h - 1)) continue;
     if (i == 0) code(y, l, x, w / LARGEUR, zy, h / HC_, c0, c1, false);
     else if (i == 1) trame(y, l, x + w / 2 - LARGEUR / 2.f, zy + h / 2 - HAUTEUR / 2.f, c0, c1);
     else signal(y, l, x, w / LARGEUR, zy, c0, c1);
   }
-  pile(y, l, batt, charge);
-  if (motL && y >= 58 && y < 120) {                   // le mot, noir sur blanc, dans une marge noire
-    int w = motL + 32, x0 = (LARGEUR - w) / 2; memset(l + x0 - 8, 0, w + 16); if (y < 66 || y >= 112) return; memset(l + x0, 255, w);
-    int x = x0 + 16, yy = y - 76; if (yy < 0 || yy >= POLICE_H) return;
-    for (const char *p = mot; *p; p++) { const Glyphe &c = GLYPHES[(uint8_t)*p - 32]; for (int i = 0; i < c.l; i++) { int a = ENCRE[c.o + yy * c.l + i]; if (a) l[x + c.dx + i] = 255 - a; } x += c.av; }
-  }
+  entete(y, l, mot, batt, charge);
 }

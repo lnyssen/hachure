@@ -5,7 +5,7 @@ export const cl = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export const S = {
   num: 0,          // le numéro du morceau : tout en découle
-  vue: 0,          // 0 Ensemble, 1 Code, 2 Trame, 3 Signal
+  vue: 0,          // 0 Ensemble, 1 Code, 2 Trame, 3 Signal, 4 Phase
   tempo: 120, dens: .6, bruit: .15, vol: .55,
   fige: false, begaie: false,
 };
