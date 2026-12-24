@@ -3,7 +3,8 @@
 //
 // Bouton du haut : appui bref = nouveau morceau, appui long = écran suivant,
 //                  tenu en glissant un doigt = volume (de bas en haut) et densité (de gauche à droite).
-// Bouton du bas :  appui bref = figer ou reprendre, tenu = bégayer.
+// Bouton du bas :  appui bref = pause ou lecture, tenu = bégayer, avec le bouton du haut = figer ou reprendre.
+// En pause : toucher l’écran relance. Écran éteint après 1 minute ; sur batterie, carte éteinte après 10 minutes.
 #include <Arduino.h>
 #include <Wire.h>
 #include <Arduino_GFX_Library.h>
@@ -24,6 +25,10 @@ struct Verrou { Verrou() { xSemaphoreTake(verrou, portMAX_DELAY); } ~Verrou() { 
 static char mot[32] = ""; static uint32_t motFin = 0;
 static void dire(const char *t, uint32_t ms = 1400) { strlcpy(mot, t, sizeof mot); motFin = millis() + ms; }
 
+// ---------- pause ----------
+static volatile bool pause_ = false; static volatile uint32_t pauseDepuis = 0;
+static void pause(bool oui) { if (oui == pause_) return; pauseDepuis = millis(); pause_ = oui; motFin = millis(); }   // le temps du moteur s’arrête avec le son : l’image se fige
+
 // ---------- son ----------
 static i2s_chan_handle_t sortie = nullptr; static bool sonOk = false;
 static volatile uint32_t blocPire = 0, imageMs = 0;    // mesures écrites sur le port série
@@ -41,14 +46,20 @@ static bool sonDemarre() {
   return es8311_voice_volume_set(es, 75, nullptr) == ESP_OK;
 }
 static void tacheSon(void *) {
-  static float b[BLOC]; static int16_t s[BLOC * 2]; int muet = 40; size_t ecrit;
+  static float b[BLOC]; static int16_t s[BLOC * 2]; int muet = 40; size_t ecrit; float g = 1;   // g : fondu de la pause, un bloc
+  auto envoie = [&] { if (!sonOk || i2s_channel_write(sortie, s, sizeof s, &ecrit, portMAX_DELAY) != ESP_OK) vTaskDelay(pdMS_TO_TICKS(3)); };   // sans codec, l’image continue
   for (;;) {
     uint32_t t0 = micros();
+    if (g == 0 && (pause_ || muet)) {                       // en pause : silence, ampli coupé ; à la reprise, il s’ouvre avant la musique
+      if (pause_) { digitalWrite(AMPLI, LOW); muet = 8; } else if (!--muet) digitalWrite(AMPLI, HIGH);
+      memset(s, 0, sizeof s); envoie(); continue;
+    }
     { Verrou v; moteur.avance(synthe.maintenant() + (double)BLOC / FE); synthe.bloc(moteur, b); }
     uint32_t d = micros() - t0; if (d > blocPire) blocPire = d;
-    for (int i = 0; i < BLOC; i++) s[2 * i] = s[2 * i + 1] = muet ? 0 : (int16_t)(b[i] * 32000);
+    const float pas = pause_ ? -1.f / BLOC : g < 1 ? 1.f / BLOC : 0;
+    for (int i = 0; i < BLOC; i++) { g = constrain(g + pas, 0.f, 1.f); s[2 * i] = s[2 * i + 1] = muet ? 0 : (int16_t)(b[i] * g * 32000); }
     if (muet && !--muet) digitalWrite(AMPLI, HIGH);      // l’ampli s’ouvre sur du silence
-    if (!sonOk || i2s_channel_write(sortie, s, sizeof s, &ecrit, portMAX_DELAY) != ESP_OK) vTaskDelay(pdMS_TO_TICKS(3));   // sans codec, l’image continue
+    envoie();
   }
 }
 
@@ -57,7 +68,7 @@ static bool hautTenu = false, hautServi = false;         // le bouton du haut es
 struct Contact { bool la = false; int x, y, x0, y0; uint32_t vu = 0; double vol0, dens0; bool regle = false; Doigt d; };
 static Contact contacts[2];
 static void pose(Contact &c, int x, int y) {
-  Verrou v; bool neuf = !c.la; if (neuf) { c.la = true; c.x0 = x; c.y0 = y; c.regle = hautTenu; c.vol0 = moteur.S.vol; c.dens0 = moteur.S.dens; c.d = Doigt(); } else if (x == c.x && y == c.y) return;
+  Verrou v; bool neuf = !c.la; if (neuf) { if (!hautTenu) pause(false); c.la = true; c.x0 = x; c.y0 = y; c.regle = hautTenu; c.vol0 = moteur.S.vol; c.dens0 = moteur.S.dens; c.d = Doigt(); } else if (x == c.x && y == c.y) return;
   c.x = x; c.y = y; char t[32] = "";
   if (c.regle) {
     int dx = x - c.x0, dy = c.y0 - y; hautServi = true; if (max(abs(dx), abs(dy)) < 12) return;
@@ -86,21 +97,26 @@ static void boutons() {
   if (haut != hautTenu) {
     change = t; hautTenu = haut;
     if (haut) { hautDepuis = t; hautServi = false; }
-    else if (!hautServi) { leveTout(); Verrou v; moteur.suivant(synthe.maintenant()); }
+    else if (!hautServi) { leveTout(); Verrou v; moteur.suivant(synthe.maintenant()); pause(false); }
   } else if (haut && !hautServi && t - hautDepuis > 600) {
     static const char *NOM[] = {"Ensemble", "Code", "Trame", "Signal"};
     hautServi = true; leveTout(); Verrou v; moteur.S.vue = (moteur.S.vue + 1) % NB_VUES; dire(NOM[moteur.S.vue]);
   }
+  static bool deux = false;                                                  // les deux boutons ensemble
   if (bas != basTenu) {
-    change = t; basTenu = bas; Verrou v;
-    if (bas) basDepuis = t; else if (moteur.S.begaie) moteur.S.begaie = false; else { moteur.S.fige = !moteur.S.fige; dire(moteur.S.fige ? "Fig\x7f" : "Reprise"); }
-  } else if (bas && !moteur.S.begaie && t - basDepuis > 220) { Verrou v; moteur.S.begaie = true; }
+    change = t; basTenu = bas;
+    if (bas) { basDepuis = t; deux = hautTenu; if (deux) hautServi = true; return; }
+    Verrou v;
+    if (moteur.S.begaie) moteur.S.begaie = false;
+    else if (deux) { moteur.S.fige = !moteur.S.fige; dire(moteur.S.fige ? "Fig\x7f" : "Reprise"); }
+    else pause(!pause_);
+  } else if (bas && !deux && !pause_ && !moteur.S.begaie && t - basDepuis > 220) { Verrou v; moteur.S.begaie = true; }
 }
 
 // ---------- inclinaison : écart avec la position habituelle, qui se recale lentement ----------
 static SensorQMI8658 imu; static bool imuOk = false;
 static void incline() {
-  static uint32_t avant = 0; static float rx, ry; static int n = 0; uint32_t t = millis(); if (!imuOk || t - avant < 20) return; avant = t;
+  static uint32_t avant = 0; static float rx, ry; static int n = 0; uint32_t t = millis(); if (!imuOk || pause_ || t - avant < 20) return; avant = t;
   float ax, ay, az; if (!imu.getAccelerometer(ax, ay, az)) return;
   float x = INCLINE_X(ax, ay), y = INCLINE_Y(ax, ay); if (n < 25) { n++; rx += (x - rx) / n; ry += (y - ry) / n; return; }
   rx += (x - rx) * .001f; ry += (y - ry) * .001f;           // environ 20 secondes
@@ -108,13 +124,20 @@ static void incline() {
   Verrou v; moteur.S.tx += (sec(x - rx) - moteur.S.tx) * .2; moteur.S.ty += (sec(y - ry) - moteur.S.ty) * .2;
   if (fabs(moteur.S.tx) < .002) moteur.S.tx = 0; if (fabs(moteur.S.ty) < .002) moteur.S.ty = 0;
 }
-static void tacheGestes(void *) { for (;;) { boutons(); doigts(); incline(); vTaskDelay(pdMS_TO_TICKS(6)); } }
+static XPowersPMU pmu; static bool pmuOk = false;
+static void tacheGestes(void *) {
+  for (;;) {
+    boutons(); doigts(); incline(); vTaskDelay(pdMS_TO_TICKS(6));
+    static uint32_t vu = 0; uint32_t t = millis(); if (!pause_ || t - vu < 5000) continue; vu = t;
+    if (t - pauseDepuis > 600000 && pmuOk && !pmu.isVbusIn()) pmu.shutdown();   // le bouton du bas la rallume
+  }
+}
 
 // ---------- écran ----------
 static Arduino_DataBus *bus; static Arduino_CO5300 *dalle;
 constexpr int BANDE = 8; static uint16_t *paquet; static uint32_t empreinte[HAUTEUR / BANDE + 1]; static uint16_t GRIS[256];
 static void dessine() {
-  { Verrou v; image.m = moteur; if (moteur.neuf) { moteur.neuf = false; char t[8]; snprintf(t, sizeof t, "%05X", (unsigned)moteur.S.num); dire(t, 2000); } if ((int32_t)(motFin - millis()) > 0) strcpy(image.mot, mot); else image.mot[0] = 0; }
+  { Verrou v; image.m = moteur; if (moteur.neuf) { moteur.neuf = false; char t[8]; snprintf(t, sizeof t, "%05X", (unsigned)moteur.S.num); dire(t, 2000); } if ((int32_t)(motFin - millis()) > 0) strcpy(image.mot, mot); else strcpy(image.mot, pause_ ? "Pause" : ""); }
   image.prepare(synthe.maintenant());
   static uint8_t l[LARGEUR + 2] __attribute__((aligned(4)));
   for (int y = 0, k = 0; y < HAUTEUR; y += BANDE, k++) {     // par bandes de 8 lignes : seules celles qui ont changé partent
@@ -130,7 +153,7 @@ void setup() {
   pinMode(BOUTON_HAUT, INPUT_PULLUP); pinMode(BOUTON_BAS, INPUT);
   pinMode(TP_RESET, OUTPUT); digitalWrite(TP_RESET, LOW); delay(10); digitalWrite(TP_RESET, HIGH); delay(60);
   Wire.begin(I2C_SDA, I2C_SCL, 400000);
-  static XPowersPMU pmu; bool pmuOk = pmu.begin(Wire, AXP2101_SLAVE_ADDRESS, I2C_SDA, I2C_SCL);
+  pmuOk = pmu.begin(Wire, AXP2101_SLAVE_ADDRESS, I2C_SDA, I2C_SCL);
   if (pmuOk) { pmu.enableALDO1(); pmu.enableALDO2(); }        // partie analogique du son, écran ; aucune tension n’est modifiée
   Wire.beginTransmission(TP_ADRESSE); Wire.write(0xA5); Wire.write(0x00); Wire.endTransmission();   // tactile toujours actif : moins de délai
   imuOk = imu.begin(Wire, QMI8658_L_SLAVE_ADDRESS, I2C_SDA, I2C_SCL);
@@ -145,12 +168,15 @@ void setup() {
 
   synthe.demarre(); moteur.puits = [](const Note &n) { synthe.joue(n); }; moteur.charge(esp_random(), .15);
   sonOk = sonDemarre();
-  Serial.printf("Hachure 0.1 : morceau %05X, écran %d, son %d, alimentation %d, inclinaison %d\n", (unsigned)moteur.S.num, ecranOk, sonOk, pmuOk, imuOk);
+  Serial.printf("Hachure 0.2 : morceau %05X, écran %d, son %d, alimentation %d, inclinaison %d\n", (unsigned)moteur.S.num, ecranOk, sonOk, pmuOk, imuOk);
   xTaskCreatePinnedToCore(tacheSon, "son", 8192, nullptr, 20, nullptr, 0);
   xTaskCreatePinnedToCore(tacheGestes, "gestes", 6144, nullptr, 5, nullptr, 0);
 }
 void loop() {
+  static bool eteint = false; bool dort = pause_ && millis() - pauseDepuis > 60000;
+  if (dort != eteint) { eteint = dort; if (dort) dalle->displayOff(); else { memset(empreinte, 0, sizeof empreinte); dalle->displayOn(); } }
+  if (eteint) { delay(20); return; }
   uint32_t t = millis(); dessine(); imageMs = millis() - t; static uint32_t dit = 0;
   if (t - dit > 5000) { dit = t; Serial.printf("%05X : image %lu ms, son %lu µs au pire sur %d, notes perdues %lu\n", (unsigned)image.m.S.num, (unsigned long)imageMs, (unsigned long)blocPire, BLOC * 1000000 / FE, (unsigned long)synthe.perdues); blocPire = 0; }
-  delay(1);
+  delay(pause_ ? 15 : 1);
 }

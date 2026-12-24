@@ -24,7 +24,8 @@ L’ordre des tirages au hasard compte : toute modification de `web/couches.js` 
 Essai local : `python3 -m http.server` dans `web/`, puis http://localhost:8000. Affiche et enregistrement du son : seulement dans l’artefact claude.ai.
 
 ## Carte
-Cible : Waveshare ESP32-S3-Touch-AMOLED-2.06, 410 × 502. Programme dans `firmware/hachure/`, compilé le 24/12/2026, **jamais essayé sur la carte**.
+Cible : Waveshare ESP32-S3-Touch-AMOLED-2.06, 410 × 502. Programme dans `firmware/hachure/`, installé sur la carte depuis le 24/12/2026.
+En pause, l’écran s’éteint après 1 minute ; sur batterie, la carte s’éteint après 10 minutes.
 
 | Geste | Effet |
 |---|---|
@@ -32,7 +33,8 @@ Cible : Waveshare ESP32-S3-Touch-AMOLED-2.06, 410 × 502. Programme dans `firmwa
 | Bouton du haut, bref | nouveau morceau |
 | Bouton du haut, long (0,6 s) | écran suivant |
 | Bouton du haut tenu, doigt glissé | volume (vertical), densité (horizontal) |
-| Bouton du bas, bref | figer ou reprendre |
+| Bouton du bas, bref | pause ou lecture ; en pause, toucher l’écran relance |
+| Les deux boutons | figer ou reprendre |
 | Bouton du bas, tenu | bégayer (à 6 s, la carte s’éteint : c’est le matériel) |
 | Incliner | comme la croix de la page ; le zéro se recale en une vingtaine de secondes |
 
