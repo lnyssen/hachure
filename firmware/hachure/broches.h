@@ -10,6 +10,7 @@
 #define LCD_COLONNE 22       // la dalle commence à la colonne 22
 #define I2C_SDA 15           // tactile, centrale inertielle, alimentation et codec
 #define I2C_SCL 14
+#define TP_INT 38
 #define TP_RESET 9
 #define TP_ADRESSE 0x38      // FT3168
 #define BOUTON_HAUT 0        // BOOT, bas = appuyé
@@ -19,6 +20,7 @@
 #define I2S_LRCK 45
 #define I2S_DOUT 40
 #define AMPLI 46
+#define MOTEUR_VIBREUR 18
 // À vérifier sur la carte : le sens de l’inclinaison à l’écran.
 #define INCLINE_X(ax, ay) (ax)
 #define INCLINE_Y(ax, ay) (ay)
