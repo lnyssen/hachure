@@ -79,19 +79,23 @@ static void tacheSon(void *) {
 
 // ---------- doigts : FT3168, deux au plus ----------
 static bool hautTenu = false, hautServi = false;         // le bouton du haut est tenu ; il a servi à autre chose
-struct Contact { bool la = false; int x, y, x0, y0; uint32_t vu = 0; double vol0, dens0; bool regle = false; Doigt d; };
+struct Contact { bool la = false; int x, y, x0, y0; uint32_t vu = 0, t0 = 0; bool bouge = false; double vol0, dens0; bool regle = false; Doigt d; };
 static Contact contacts[2];
 static void pose(Contact &c, int x, int y) {
-  Verrou v; bool neuf = !c.la; if (neuf) { c.la = true; c.x0 = x; c.y0 = y; c.regle = hautTenu; c.vol0 = moteur.S.vol; c.dens0 = moteur.S.dens; c.d = Doigt(); } else if (x == c.x && y == c.y) return;
+  Verrou v; bool neuf = !c.la; if (neuf) { c.la = true; c.t0 = millis(); c.bouge = false; c.x0 = x; c.y0 = y; c.regle = hautTenu; c.vol0 = moteur.S.vol; c.dens0 = moteur.S.dens; c.d = Doigt(); } else if (x == c.x && y == c.y) return;
   c.x = x; c.y = y; char t[32] = "";
   if (c.regle) {
-    int dx = x - c.x0, dy = c.y0 - y; hautServi = true; if (max(abs(dx), abs(dy)) < 12) return;
+    int dx = x - c.x0, dy = c.y0 - y; hautServi = true; if (!c.bouge && max(abs(dx), abs(dy)) < 12) return; c.bouge = true;
     if (abs(dy) >= abs(dx)) { moteur.S.vol = constrain(c.vol0 + dy / 400., 0., 1.); snprintf(t, sizeof t, "Volume %d %%", (int)lround(moteur.S.vol * 100)); }
     else { moteur.S.dens = constrain(c.dens0 + dx / 320., 0., 1.); snprintf(t, sizeof t, "Densit\x7f %d %%", (int)lround(moteur.S.dens * 100)); }
   } else { if (neuf) moteur.doigts++; moteur.pose(c.d, x, y, synthe.maintenant(), t, sizeof t); }
   if (t[0]) dire(t);
 }
-static void leve(Contact &c) { if (!c.la) return; Verrou v; if (!c.regle) { moteur.leve(c.d); moteur.doigts--; } c.la = false; }
+static void leve(Contact &c) {
+  if (!c.la) return; Verrou v; c.la = false; if (!c.regle) { moteur.leve(c.d); moteur.doigts--; return; }
+  if (c.bouge) return; static Battue battue;             // bouton du haut tenu, doigt tapé sans glisser : on bat le tempo
+  double b = battue.coup(c.t0); if (b) moteur.S.tempo = b; char t[16]; snprintf(t, sizeof t, "Tempo %d", (int)lround(moteur.S.tempo)); dire(t);
+}
 static void doigts() {
   uint8_t r[11]; Wire.beginTransmission(TP_ADRESSE); Wire.write(0x02);
   bool ok = Wire.endTransmission(false) == 0 && Wire.requestFrom(TP_ADRESSE, 11) == 11; if (ok) for (auto &q : r) q = Wire.read();
@@ -264,7 +268,7 @@ void setup() {
   else { moteur.puits = joue; moteur.charge(esp_random(), .15); }
   garde.montre = false; garde.version = 0;                 // un redémarrage imprévu repart d’un morceau neuf
   sonOk = sonDemarre();
-  Serial.printf("Hachure 0.6.1 : morceau %05X, écran %d, son %d, alimentation %d, inclinaison %d, horloge %d\n", (unsigned)moteur.S.num, ecranOk, sonOk, pmuOk, imuOk, horlogeOk);
+  Serial.printf("Hachure 0.7 : morceau %05X, écran %d, son %d, alimentation %d, inclinaison %d, horloge %d\n", (unsigned)moteur.S.num, ecranOk, sonOk, pmuOk, imuOk, horlogeOk);
   xTaskCreatePinnedToCore(tacheSon, "son", 8192, nullptr, 20, nullptr, 0);
   xTaskCreatePinnedToCore(tacheGestes, "gestes", 6144, nullptr, 5, nullptr, 0);
 }
