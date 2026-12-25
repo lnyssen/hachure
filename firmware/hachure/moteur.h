@@ -17,6 +17,17 @@ struct Reglages {
   double tx = 0, ty = 0;                         // inclinaison, de -1 à 1
 };
 
+// Le tempo battu du doigt : la moyenne des quatre derniers écarts, en millisecondes. 0 tant qu’il n’y a qu’un coup.
+struct Battue {
+  uint32_t t[5]; int n = 0;
+  double coup(uint32_t m) {
+    if (n && m - t[0] > 1300) n = 0;             // trop long : on recommence à compter
+    for (int i = 4; i > 0; i--) t[i] = t[i - 1];
+    t[0] = m; if (n < 5) n++; if (n < 2) return 0;
+    double b = 60000. * (n - 1) / (t[0] - t[n - 1]); return b < 60 ? 60 : b > 160 ? 160 : (int)(b + .5);
+  }
+};
+
 // mulberry32, le même que dans web/etat.js
 struct Alea { uint32_t s = 0; double operator()(); int de(int n) { return (int)((*this)() * n); } };
 uint32_t melange(uint32_t n);
