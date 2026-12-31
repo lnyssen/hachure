@@ -21,6 +21,7 @@
 #include <driver/i2s_std.h>
 #include "broches.h"
 #include "cadran.h"
+#include "charge.h"
 #include "image.h"
 #include "synthe.h"
 extern "C" {
@@ -31,6 +32,7 @@ static Moteur moteur; static Synthe synthe; static Image image;
 static SemaphoreHandle_t verrou;                       // protège moteur, synthe et le mot
 struct Verrou { Verrou() { xSemaphoreTake(verrou, portMAX_DELAY); } ~Verrou() { xSemaphoreGive(verrou); } };
 static char mot[32] = ""; static uint32_t motFin = 0;
+static const char *const NOM[] = {"Ensemble", "Code", "Trame", "Signal", "Phase"};
 static void dire(const char *t, uint32_t ms = 1400) { strlcpy(mot, t, sizeof mot); motFin = millis() + ms; }
 
 // ---------- ce qui survit au sommeil et au redémarrage : le mode, et le morceau là où il s’est arrêté ----------
@@ -78,19 +80,23 @@ static void tacheSon(void *) {
 
 // ---------- doigts : FT3168, deux au plus ----------
 static bool hautTenu = false, hautServi = false;         // le bouton du haut est tenu ; il a servi à autre chose
-struct Contact { bool la = false; int x, y, x0, y0; uint32_t vu = 0; double vol0, dens0; bool regle = false; Doigt d; };
+struct Contact { bool la = false; int x, y, x0, y0; uint32_t vu = 0, t0 = 0; bool bouge = false; double vol0, dens0; bool regle = false; Doigt d; };
 static Contact contacts[2];
 static void pose(Contact &c, int x, int y) {
-  Verrou v; bool neuf = !c.la; if (neuf) { c.la = true; c.x0 = x; c.y0 = y; c.regle = hautTenu; c.vol0 = moteur.S.vol; c.dens0 = moteur.S.dens; c.d = Doigt(); } else if (x == c.x && y == c.y) return;
+  Verrou v; bool neuf = !c.la; if (neuf) { c.la = true; c.t0 = millis(); c.bouge = false; c.x0 = x; c.y0 = y; c.regle = hautTenu; c.vol0 = moteur.S.vol; c.dens0 = moteur.S.dens; c.d = Doigt(); } else if (x == c.x && y == c.y) return;
   c.x = x; c.y = y; char t[32] = "";
   if (c.regle) {
-    int dx = x - c.x0, dy = c.y0 - y; hautServi = true; if (max(abs(dx), abs(dy)) < 12) return;
+    int dx = x - c.x0, dy = c.y0 - y; hautServi = true; if (!c.bouge && max(abs(dx), abs(dy)) < 12) return; c.bouge = true;
     if (abs(dy) >= abs(dx)) { moteur.S.vol = constrain(c.vol0 + dy / 400., 0., 1.); snprintf(t, sizeof t, "Volume %d %%", (int)lround(moteur.S.vol * 100)); }
     else { moteur.S.dens = constrain(c.dens0 + dx / 320., 0., 1.); snprintf(t, sizeof t, "Densit\x7f %d %%", (int)lround(moteur.S.dens * 100)); }
   } else { if (neuf) moteur.doigts++; moteur.pose(c.d, x, y, synthe.maintenant(), t, sizeof t); }
   if (t[0]) dire(t);
 }
-static void leve(Contact &c) { if (!c.la) return; Verrou v; if (!c.regle) { moteur.leve(c.d); moteur.doigts--; } c.la = false; }
+static void leve(Contact &c) {
+  if (!c.la) return; Verrou v; c.la = false; if (!c.regle) { moteur.leve(c.d); moteur.doigts--; return; }
+  if (c.bouge) return; static Battue battue;             // bouton du haut tenu, doigt tapé sans glisser : on bat le tempo
+  double b = battue.coup(c.t0); if (b) moteur.S.tempo = b; char t[16]; snprintf(t, sizeof t, "Tempo %d", (int)lround(moteur.S.tempo)); dire(t);
+}
 static void doigts() {
   uint8_t r[11]; Wire.beginTransmission(TP_ADRESSE); Wire.write(0x02);
   bool ok = Wire.endTransmission(false) == 0 && Wire.requestFrom(TP_ADRESSE, 11) == 11; if (ok) for (auto &q : r) q = Wire.read();
@@ -121,7 +127,6 @@ static void boutons() {
     if (haut) { hautDepuis = t; hautServi = false; }
     else if (!hautServi) { leveTout(); Verrou v; moteur.suivant(synthe.maintenant()); }
   } else if (haut && !hautServi && t - hautDepuis > 600) {
-    static const char *NOM[] = {"Ensemble", "Code", "Trame", "Signal", "Phase"};
     hautServi = true; leveTout(); Verrou v; moteur.S.vue = (moteur.S.vue + 1) % NB_VUES; dire(NOM[moteur.S.vue]);
   }
   static bool deux = false;                                                  // les deux boutons ensemble
@@ -146,27 +151,17 @@ static void incline() {
   Verrou v; moteur.S.tx += (sec(x - rx) - moteur.S.tx) * .2; moteur.S.ty += (sec(y - ry) - moteur.S.ty) * .2;
   if (fabs(moteur.S.tx) < .002) moteur.S.tx = 0; if (fabs(moteur.S.ty) < .002) moteur.S.ty = 0;
 }
-// ---------- batterie : calculée depuis la tension, comme pour la montre Lo-Res (la jauge de l’AXP2101 se trompe hors charge) ----------
+// ---------- batterie : le calcul est dans charge.h ----------
 static XPowersPMU pmu; static bool pmuOk = false; static volatile int batt = -1; static volatile bool charge = false, enCharge = false; static volatile int tension = 0, jauge = -1;
-struct Memoire { int32_t p, verif; }; RTC_NOINIT_ATTR static Memoire memoire;   // le dernier chiffre survit au sommeil
-static int pourcent(int mv) {
-  static const int16_t T[][2] = {{4150, 100}, {4080, 95}, {4000, 88}, {3950, 80}, {3900, 72}, {3850, 63}, {3800, 53}, {3760, 43}, {3730, 35}, {3700, 27}, {3680, 20}, {3650, 14}, {3600, 8}, {3500, 3}, {3400, 0}};
-  if (mv >= T[0][0]) return 100;
-  for (int i = 1; i < 15; i++) if (mv >= T[i][0]) return T[i][1] + (T[i - 1][1] - T[i][1]) * (mv - T[i][0]) / (T[i - 1][0] - T[i][0]);
-  return 0;
-}
+RTC_NOINIT_ATTR static Memoire memoire;
 static void batterie(int chute) {                         // chute : ce que la carte allumée retire à la tension, en mV (estimé, pas mesuré)
-  static uint32_t dernier = 0; static float moyenne = 0; static int base = -1, jauge0 = 0; uint32_t t = millis();
+  static uint32_t dernier = 0; static float moyenne = 0; uint32_t t = millis();
   if (!pmuOk || (dernier && t - dernier < (batt < 0 ? 200 : 5000))) return; dernier = t;
-  bool cable = pmu.isVbusIn(), change = cable != charge || !moyenne; int mv = pmu.getBattVoltage(), p; if (mv < 3000 || mv > 4500) return;
+  bool cable = pmu.isVbusIn(), change = cable != charge || !moyenne; int mv = pmu.getBattVoltage(); if (mv < 3000 || mv > 4500) return;
   if (change) { int s = mv, n = 1; for (int i = 0; i < 4; i++) { delay(5); int v = pmu.getBattVoltage(); if (v >= 3000 && v <= 4500) { s += v; n++; } } moyenne = (float)s / n; }
   else moyenne += (mv - moyenne) / 12;                    // environ une minute
-  int garde = memoire.verif == ~memoire.p && memoire.p >= 0 && memoire.p <= 100 ? memoire.p : -1;
-  if (cable) {                                            // en charge, la tension ment : dernier chiffre connu, plus ce que la jauge a gagné
-    int j = pmu.getBatteryPercent(); if (base < 0) { base = garde >= 0 ? garde : max(j, 0); jauge0 = j; }
-    p = pmu.isCharging() ? min(base + max(0, j - jauge0), 99) : garde >= 99 || mv >= 4100 ? 100 : base;
-  } else { base = -1; p = pourcent((int)moyenne + chute); if (garde >= 0 && p > garde && p < garde + 10) p = garde; }   // sans chargeur, elle ne remonte pas pour un frémissement
-  tension = mv; jauge = pmu.getBatteryPercent(); enCharge = pmu.isCharging(); memoire.p = p; memoire.verif = ~p; batt = p; charge = cable;
+  tension = mv; jauge = pmu.getBatteryPercent(); enCharge = pmu.isCharging();
+  batt = releve(memoire, cable ? mv : (int)moyenne + chute, jauge, cable, enCharge); charge = cable;
 }
 static void tacheGestes(void *) { for (;;) { boutons(); doigts(); incline(); batterie(60); vTaskDelay(pdMS_TO_TICKS(6)); } }
 
@@ -264,13 +259,13 @@ void setup() {
   else { moteur.puits = joue; moteur.charge(esp_random(), .15); }
   garde.montre = false; garde.version = 0;                 // un redémarrage imprévu repart d’un morceau neuf
   sonOk = sonDemarre();
-  Serial.printf("Hachure 0.6 : morceau %05X, écran %d, son %d, alimentation %d, inclinaison %d, horloge %d\n", (unsigned)moteur.S.num, ecranOk, sonOk, pmuOk, imuOk, horlogeOk);
+  Serial.printf("Hachure 0.7.1 : morceau %05X, écran %d, son %d, alimentation %d, inclinaison %d, horloge %d\n", (unsigned)moteur.S.num, ecranOk, sonOk, pmuOk, imuOk, horlogeOk);
   xTaskCreatePinnedToCore(tacheSon, "son", 8192, nullptr, 20, nullptr, 0);
   xTaskCreatePinnedToCore(tacheGestes, "gestes", 6144, nullptr, 5, nullptr, 0);
 }
 void loop() {
   if (arret) { delay(5); return; } ordres();
   uint32_t t = millis(); dessine(); imageMs = millis() - t; static uint32_t dit = 0;
-  if (t - dit > 5000) { dit = t; Serial.printf("%05X : image %lu ms, son %lu µs au pire sur %d, notes perdues %lu\n", (unsigned)image.m.S.num, (unsigned long)imageMs, (unsigned long)blocPire, BLOC * 1000000 / FE, (unsigned long)synthe.perdues); blocPire = 0; }
+  if (t - dit > 5000) { dit = t; Serial.printf("%05X %s : image %lu ms, son %lu µs au pire sur %d, notes perdues %lu\n", (unsigned)image.m.S.num, NOM[image.m.S.vue], (unsigned long)imageMs, (unsigned long)blocPire, BLOC * 1000000 / FE, (unsigned long)synthe.perdues); blocPire = 0; }
   delay(1);
 }

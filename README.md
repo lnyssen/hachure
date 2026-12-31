@@ -39,6 +39,7 @@ Cible : Waveshare ESP32-S3-Touch-AMOLED-2.06, 410 × 502. Programme dans `firmwa
 | Bouton du haut, bref | nouveau morceau |
 | Bouton du haut, long (0,6 s) | écran suivant |
 | Bouton du haut tenu, doigt glissé | volume (vertical), densité (horizontal) |
+| Bouton du haut tenu, doigt tapé en rythme | tempo, de 60 à 160 (deux coups au moins) |
 | Bouton du bas, bref | arrêter : la carte devient une montre |
 | Les deux boutons | figer ou reprendre |
 | Bouton du bas, tenu | bégayer (à 6 s, la carte s’éteint : c’est le matériel) |

@@ -75,14 +75,15 @@ void Image::trame(int y, uint8_t *l, float ox, float oy, int c0, int c1) {
     for (int x = c0; x < c1; x++) { int a = t0[p0 >> 22], b = t1[p1 >> 22]; l[x] = a + b - (a * b * 2 + 254) / 255; p0 += pas[0]; p1 += pas[1]; }
     return;
   }
-  // cercles : le rayon exact tous les 4 pixels, en ligne droite entre les deux (moins de 0,1 pixel d’écart hors du centre)
+  // cercles : le rayon exact de loin en loin, en ligne droite entre les deux (au plus 0,13 pixel d’écart), à chaque pixel près du centre
   for (int k = 0; k < 2; k++) {
-    const Grille &q = g[k]; const float dy = Y - q.cy, e = 1024 / q.P, d = (.25f - q.d + 4) * 1024; const uint8_t *t = q.cov;
-    auto rayon = [&](int x) { float dx = x + .5f - ox - q.cx; return sqrtf(dx * dx + dy * dy); };
-    float r0 = rayon(c0); for (int x = c0; x < c1; x += 4) {
-      float r1 = rayon(x + 4), pr = (r1 - r0) * .25f; bool pres = r0 < 24; int n = c1 - x < 4 ? c1 - x : 4;
-      for (int i = 0; i < n; i++) { int b = t[(int)((pres ? rayon(x + i) : r0 + pr * i) * e + d) & 1023]; if (!k) l[x + i] = b; else { int a = l[x + i]; l[x + i] = a + b - (a * b * 2 + 254) / 255; } }
-      r0 = r1;
+    const Grille &q = g[k]; const float dy = Y - q.cy, dy2 = dy * dy, e = 1024 * 256 / q.P, d = (.25f - q.d + 4) * 1024 * 256; const uint8_t *t = q.cov;
+    float dx = c0 + .5f - ox - q.cx, r0 = sqrtf(dx * dx + dy2); int x = c0;
+    while (x < c1) {
+      const int n = r0 < 24 ? 1 : r0 < 72 ? 4 : 8, f = x + n < c1 ? x + n : c1; dx += n; const float r1 = sqrtf(dx * dx + dy2);
+      int32_t p = (int32_t)(r0 * e + d); const int32_t pas = (int32_t)((r1 - r0) * e / n); r0 = r1;
+      if (!k) for (; x < f; x++, p += pas) l[x] = t[p >> 8 & 1023];
+      else for (; x < f; x++, p += pas) { int a = l[x], b = t[p >> 8 & 1023]; l[x] = a + b - ((a * b * 2 + 254) * 257 >> 16); }   // × 257 / 65 536 : la division par 255, en plus vite
     }
   }
 }
