@@ -21,6 +21,7 @@
 #include <driver/i2s_std.h>
 #include "broches.h"
 #include "cadran.h"
+#include "charge.h"
 #include "image.h"
 #include "synthe.h"
 extern "C" {
@@ -150,27 +151,17 @@ static void incline() {
   Verrou v; moteur.S.tx += (sec(x - rx) - moteur.S.tx) * .2; moteur.S.ty += (sec(y - ry) - moteur.S.ty) * .2;
   if (fabs(moteur.S.tx) < .002) moteur.S.tx = 0; if (fabs(moteur.S.ty) < .002) moteur.S.ty = 0;
 }
-// ---------- batterie : calculée depuis la tension, comme pour la montre Lo-Res (la jauge de l’AXP2101 se trompe hors charge) ----------
+// ---------- batterie : le calcul est dans charge.h ----------
 static XPowersPMU pmu; static bool pmuOk = false; static volatile int batt = -1; static volatile bool charge = false, enCharge = false; static volatile int tension = 0, jauge = -1;
-struct Memoire { int32_t p, verif; }; RTC_NOINIT_ATTR static Memoire memoire;   // le dernier chiffre survit au sommeil
-static int pourcent(int mv) {
-  static const int16_t T[][2] = {{4150, 100}, {4080, 95}, {4000, 88}, {3950, 80}, {3900, 72}, {3850, 63}, {3800, 53}, {3760, 43}, {3730, 35}, {3700, 27}, {3680, 20}, {3650, 14}, {3600, 8}, {3500, 3}, {3400, 0}};
-  if (mv >= T[0][0]) return 100;
-  for (int i = 1; i < 15; i++) if (mv >= T[i][0]) return T[i][1] + (T[i - 1][1] - T[i][1]) * (mv - T[i][0]) / (T[i - 1][0] - T[i][0]);
-  return 0;
-}
+RTC_NOINIT_ATTR static Memoire memoire;
 static void batterie(int chute) {                         // chute : ce que la carte allumée retire à la tension, en mV (estimé, pas mesuré)
-  static uint32_t dernier = 0; static float moyenne = 0; static int base = -1, jauge0 = 0; uint32_t t = millis();
+  static uint32_t dernier = 0; static float moyenne = 0; uint32_t t = millis();
   if (!pmuOk || (dernier && t - dernier < (batt < 0 ? 200 : 5000))) return; dernier = t;
-  bool cable = pmu.isVbusIn(), change = cable != charge || !moyenne; int mv = pmu.getBattVoltage(), p; if (mv < 3000 || mv > 4500) return;
+  bool cable = pmu.isVbusIn(), change = cable != charge || !moyenne; int mv = pmu.getBattVoltage(); if (mv < 3000 || mv > 4500) return;
   if (change) { int s = mv, n = 1; for (int i = 0; i < 4; i++) { delay(5); int v = pmu.getBattVoltage(); if (v >= 3000 && v <= 4500) { s += v; n++; } } moyenne = (float)s / n; }
   else moyenne += (mv - moyenne) / 12;                    // environ une minute
-  int garde = memoire.verif == ~memoire.p && memoire.p >= 0 && memoire.p <= 100 ? memoire.p : -1;
-  if (cable) {                                            // en charge, la tension ment : dernier chiffre connu, plus ce que la jauge a gagné
-    int j = pmu.getBatteryPercent(); if (base < 0) { base = garde >= 0 ? garde : max(j, 0); jauge0 = j; }
-    p = pmu.isCharging() ? min(base + max(0, j - jauge0), 99) : garde >= 99 || mv >= 4100 ? 100 : base;
-  } else { base = -1; p = pourcent((int)moyenne + chute); if (garde >= 0 && p > garde && p < garde + 10) p = garde; }   // sans chargeur, elle ne remonte pas pour un frémissement
-  tension = mv; jauge = pmu.getBatteryPercent(); enCharge = pmu.isCharging(); memoire.p = p; memoire.verif = ~p; batt = p; charge = cable;
+  tension = mv; jauge = pmu.getBatteryPercent(); enCharge = pmu.isCharging();
+  batt = releve(memoire, cable ? mv : (int)moyenne + chute, jauge, cable, enCharge); charge = cable;
 }
 static void tacheGestes(void *) { for (;;) { boutons(); doigts(); incline(); batterie(60); vTaskDelay(pdMS_TO_TICKS(6)); } }
 
@@ -268,7 +259,7 @@ void setup() {
   else { moteur.puits = joue; moteur.charge(esp_random(), .15); }
   garde.montre = false; garde.version = 0;                 // un redémarrage imprévu repart d’un morceau neuf
   sonOk = sonDemarre();
-  Serial.printf("Hachure 0.7 : morceau %05X, écran %d, son %d, alimentation %d, inclinaison %d, horloge %d\n", (unsigned)moteur.S.num, ecranOk, sonOk, pmuOk, imuOk, horlogeOk);
+  Serial.printf("Hachure 0.7.1 : morceau %05X, écran %d, son %d, alimentation %d, inclinaison %d, horloge %d\n", (unsigned)moteur.S.num, ecranOk, sonOk, pmuOk, imuOk, horlogeOk);
   xTaskCreatePinnedToCore(tacheSon, "son", 8192, nullptr, 20, nullptr, 0);
   xTaskCreatePinnedToCore(tacheGestes, "gestes", 6144, nullptr, 5, nullptr, 0);
 }
